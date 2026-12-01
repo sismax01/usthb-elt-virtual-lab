@@ -1,0 +1,529 @@
+import { UnionFind } from './unionFind.js';
+import {
+  C0,
+  ComplexMNA,
+  c,
+  cAbs,
+  cConj,
+  cMul,
+  cPolar,
+  cSub,
+} from './complexMna.js';
+import { getCatalogSpec } from '../montages/instrumentCatalog.js';
+
+const OMEGA = 2 * Math.PI * 50; // 50 Hz Algerian USTHB grid
+
+export const METER_CALIBRES = {
+  voltmeter: [30, 150, 300],
+  ammeter: [0.5, 1, 3, 10],
+  wattmeter: [30, 150, 300, 600],
+  wattmeter_ganz: [30, 150, 300, 600],
+};
+
+export function getMeterMaxCalibre(baseType) {
+  const list = METER_CALIBRES[baseType];
+  return list ? list[list.length - 1] : 100;
+}
+
+/**
+ * Physical USTHB electrical component parameters (50 Hz).
+ */
+export const LAB_COMPONENT_PARAMS = {
+  R_mono: 100, // 100 Ohm rheostat
+  R_tri: 100, // 100 Ohm 3-phase rheostat (adjustable)
+  L_coil: { r: 45, L: 0.35 }, // PHYWE 3600sp: Z = 45 + j*110 Ohm
+  C_cap: 8e-6, // 8 uF capacitor: Xc = -397.9 Ohm
+  transformer: {
+    m: 24 / 220, // 220V / 24V step-down
+    Rf: 12000, // Core iron-loss resistance (Ohm) -> P10 ~ 4.0 W at 220V
+    Xm: 4500, // Magnetizing reactance (Ohm) -> I10 ~ 0.052 A at 220V
+    Req: 12, // Primary-referred short-circuit resistance (Ohm)
+    Xeq: 16, // Primary-referred short-circuit reactance (Ohm)
+    R1_dc: 6.5, // Primary winding DC resistance (Ohm)
+    R2_dc: 1.2, // Secondary winding DC resistance (Ohm)
+  },
+  magneticCore: {
+    n1: 300,
+    n2: 300,
+    r_shunt: 10, // 10 Ohm primary shunt
+    R_int: 10000, // 10 kOhm secondary integrator resistor
+    s_cm2: 8.4, // 8.4 cm^2 core cross section
+    l_cm: 34, // 34 cm mean magnetic path length
+    Z_pri_r: 22, // Core loss + copper R
+    Z_pri_x: 95, // Magnetizing reactance at 50 Hz
+  },
+};
+
+/**
+ * Runs a Complex AC Phasor MNA solve for ANY montage & wire list.
+ * Supports:
+ * - Single-phase Variac (`variac`, `source_ac_monophase`)
+ * - 3-phase REO source (`source_ac_triphase`) with 0°, -120°, +120° phasors
+ * - Passive loads: `rheostat`, `rheostat_blanc`, `bobine_3600`, `bobine_1200`, `bobine_noyau_fer`, `condensateur_8uf`
+ * - Meters: `ammeter` (0V current sensor), `voltmeter` (high-Z), `wattmeter` & `wattmeter_ganz` (0V I-coil + high-Z V-coil -> exact signed Re(V·conj(I)))
+ * - Transformer: `transformateur_mono` (220V/24V with iron-loss + magnetizing + short-circuit impedance)
+ */
+export function runComplexPhasorSolve({
+  instruments = [],
+  wires = [],
+  sourceVoltage = 50,
+  rheostatOhms = 100,
+}) {
+  // 1. Collect all physical terminals of active instruments
+  const allTerms = [];
+  for (const instId of instruments) {
+    const spec = getCatalogSpec(instId);
+    if (!spec) continue;
+    for (const t of spec.terminals) {
+      allTerms.push(`${instId}:${t.id}`);
+    }
+  }
+
+  // 2. Collapse wired terminals into equipotential nodes via Union-Find
+  const uf = new UnionFind(allTerms);
+  for (const w of wires) {
+    if (w.from && w.to) {
+      uf.union(w.from, w.to);
+    }
+  }
+
+  // Determine reference ground node (Neutral N of source, or first terminal)
+  let gndRoot = null;
+  for (const instId of instruments) {
+    const base = instId.split('#')[0];
+    if (base === 'variac' || base === 'source_ac_monophase' || base === 'source_ac_triphase') {
+      gndRoot = uf.find(`${instId}:N`);
+      break;
+    } else if (base === 'alim_dc_variable') {
+      gndRoot = uf.find(`${instId}:MINUS`);
+      break;
+    }
+  }
+  if (!gndRoot && allTerms.length > 0) gndRoot = uf.find(allTerms[0]);
+
+  const rootToNode = new Map();
+  let nextNodeId = 1;
+  const getNode = (termFullId) => {
+    const root = uf.find(termFullId);
+    if (root === gndRoot) return 0;
+    if (!rootToNode.has(root)) {
+      rootToNode.set(root, nextNodeId++);
+    }
+    return rootToNode.get(root);
+  };
+
+  // Pre-allocate nodes for all terminals
+  for (const t of allTerms) getNode(t);
+
+  // Reserve extra internal nodes for each transformer (for primary series Z_eq)
+  const isDcMode = instruments.some((id) => id.split('#')[0] === 'alim_dc_variable');
+  const txInternalNodes = new Map();
+  for (const instId of instruments) {
+    const b = instId.split('#')[0];
+    if (b === 'transformateur_mono' || b === 'circuit_magnetique') {
+      txInternalNodes.set(instId, nextNodeId++);
+    }
+  }
+
+  const mna = new ComplexMNA(nextNodeId);
+  const safeR = Math.max(5, Number(rheostatOhms) || 100);
+  const U = Math.max(0, Number(sourceVoltage) || 0);
+
+  // Track passive load impedance definitions so we can compute per-load current/voltage afterward
+  const loadRecords = [];
+
+  for (const instId of instruments) {
+    const base = instId.split('#')[0];
+
+    if (base === 'variac' || base === 'source_ac_monophase') {
+      const nPh = getNode(`${instId}:Ph`);
+      const nN = getNode(`${instId}:N`);
+      if (nPh !== nN) {
+        mna.addVoltageSource(`src:${instId}`, nPh, nN, cPolar(U, 0));
+      }
+    } else if (base === 'source_ac_triphase') {
+      const Vphase = U / Math.sqrt(3);
+      const nL1 = getNode(`${instId}:L1`);
+      const nL2 = getNode(`${instId}:L2`);
+      const nL3 = getNode(`${instId}:L3`);
+      const nN = getNode(`${instId}:N`);
+      if (nL1 !== nN) mna.addVoltageSource(`src:${instId}:L1`, nL1, nN, cPolar(Vphase, 0));
+      if (nL2 !== nN) mna.addVoltageSource(`src:${instId}:L2`, nL2, nN, cPolar(Vphase, -120));
+      if (nL3 !== nN) mna.addVoltageSource(`src:${instId}:L3`, nL3, nN, cPolar(Vphase, 120));
+    } else if (base === 'rheostat' || base === 'rheostat_blanc') {
+      const n1 = getNode(`${instId}:E`);
+      const n2 = getNode(`${instId}:S`);
+      const Z = c(safeR, 0);
+      mna.addImpedance(n1, n2, Z);
+      loadRecords.push({ id: instId, kind: 'R', n1, n2, Z });
+    } else if (base === 'bobine_3600' || base === 'bobine_1200' || base === 'bobine_noyau_fer') {
+      const n1 = getNode(`${instId}:L1`);
+      const n2 = getNode(`${instId}:L2`);
+      const Z = c(LAB_COMPONENT_PARAMS.L_coil.r, OMEGA * LAB_COMPONENT_PARAMS.L_coil.L);
+      mna.addImpedance(n1, n2, Z);
+      loadRecords.push({ id: instId, kind: 'L', n1, n2, Z });
+    } else if (base === 'condensateur_8uf') {
+      const n1 = getNode(`${instId}:C1`);
+      const n2 = getNode(`${instId}:C2`);
+      const Xc = -1 / (OMEGA * LAB_COMPONENT_PARAMS.C_cap);
+      const Z = c(0.5, Xc); // 0.5 Ohm ESR for numerical cleanliness
+      mna.addImpedance(n1, n2, Z);
+      loadRecords.push({ id: instId, kind: 'C', n1, n2, Z });
+    } else if (base === 'ammeter') {
+      const nA = getNode(`${instId}:A`);
+      const n10 = getNode(`${instId}:10A`);
+      const nC = getNode(`${instId}:COM`);
+      const aWired = wires.some((w) => w.from === `${instId}:A` || w.to === `${instId}:A`);
+      const tenWired = wires.some((w) => w.from === `${instId}:10A` || w.to === `${instId}:10A`);
+      if (aWired && nA !== nC) {
+        mna.addVoltageSource(`am:${instId}:A`, nA, nC, C0);
+      }
+      if (tenWired && n10 !== nC) {
+        mna.addVoltageSource(`am:${instId}:10A`, n10, nC, C0);
+      }
+    } else if (base === 'voltmeter') {
+      const nV = getNode(`${instId}:V`);
+      const nC = getNode(`${instId}:COM`);
+      mna.addImpedance(nV, nC, c(1e7, 0));
+    } else if (base === 'wattmeter') {
+      const nI1 = getNode(`${instId}:I_star`);
+      const nI2 = getNode(`${instId}:I`);
+      const nV1 = getNode(`${instId}:V_star`);
+      const nV2 = getNode(`${instId}:V`);
+      if (nI1 !== nI2) {
+        mna.addVoltageSource(`wm:${instId}`, nI1, nI2, C0);
+      }
+      mna.addImpedance(nV1, nV2, c(1e7, 0));
+    } else if (base === 'wattmeter_ganz') {
+      const nI1 = getNode(`${instId}:I_star`);
+      const nI2 = getNode(`${instId}:I`);
+      const nV1 = getNode(`${instId}:U_star`);
+      const nV2 = getNode(`${instId}:U`);
+      if (nI1 !== nI2) {
+        mna.addVoltageSource(`wm:${instId}`, nI1, nI2, C0);
+      }
+      mna.addImpedance(nV1, nV2, c(1e7, 0));
+    } else if (base === 'alim_dc_variable') {
+      const nPlus = getNode(`${instId}:PLUS`);
+      const nMinus = getNode(`${instId}:MINUS`);
+      if (nPlus !== nMinus) {
+        mna.addVoltageSource(`src:${instId}`, nPlus, nMinus, c(U, 0));
+      }
+    } else if (base === 'transformateur_mono') {
+      const { m, Rf, Xm, Req, Xeq, R1_dc, R2_dc } = LAB_COMPONENT_PARAMS.transformer;
+      const nP1 = getNode(`${instId}:P1`);
+      const nP2 = getNode(`${instId}:P2`);
+      const nS1 = getNode(`${instId}:S1`);
+      const nS2 = getNode(`${instId}:S2`);
+      if (isDcMode) {
+        // Pure DC resistance of primary & secondary windings (zero magnetic AC coupling in DC)
+        mna.addImpedance(nP1, nP2, c(R1_dc, 0));
+        mna.addImpedance(nS1, nS2, c(R2_dc, 0));
+        loadRecords.push({ id: `${instId}:P`, kind: 'R_dc', n1: nP1, n2: nP2, Z: c(R1_dc, 0) });
+        loadRecords.push({ id: `${instId}:S`, kind: 'R_dc', n1: nS1, n2: nS2, Z: c(R2_dc, 0) });
+      } else {
+        const nP1Int = txInternalNodes.get(instId);
+        // Magnetizing & core loss branch across primary terminals
+        mna.addImpedance(nP1, nP2, c(Rf, 0));
+        mna.addImpedance(nP1, nP2, c(0, Xm));
+        // Series short-circuit impedance between P1 and ideal core P1_int
+        mna.addImpedance(nP1, nP1Int, c(Req, Xeq));
+        // Ideal step-down coupling 220V -> 24V
+        mna.addIdealTransformer(`tx:${instId}`, nP1Int, nP2, nS1, nS2, m);
+      }
+    } else if (base === 'circuit_magnetique') {
+      const mc = LAB_COMPONENT_PARAMS.magneticCore;
+      const nP1 = getNode(`${instId}:P1`);
+      const nP2 = getNode(`${instId}:P2`);
+      const nS1 = getNode(`${instId}:S1`);
+      const nS2 = getNode(`${instId}:S2`);
+      const nRin = getNode(`${instId}:r_in`);
+      const nRout = getNode(`${instId}:r_out`);
+      const nBigRin = getNode(`${instId}:R_in`);
+      const nBigRout = getNode(`${instId}:R_out`);
+      const nP1Int = txInternalNodes.get(instId);
+
+      // Shunt resistor r = 10 Ohm and integrator resistor R = 10 kOhm
+      mna.addImpedance(nRin, nRout, c(mc.r_shunt, 0));
+      mna.addImpedance(nBigRin, nBigRout, c(mc.R_int, 0));
+      loadRecords.push({ id: `${instId}:r`, kind: 'shunt_r', n1: nRin, n2: nRout, Z: c(mc.r_shunt, 0) });
+      loadRecords.push({ id: `${instId}:R`, kind: 'int_R', n1: nBigRin, n2: nBigRout, Z: c(mc.R_int, 0) });
+
+      // Magnetic core primary/secondary coupling (n1 = n2 = 300 -> m = 1)
+      mna.addImpedance(nP1, nP2, c(mc.Z_pri_r, mc.Z_pri_x));
+      mna.addImpedance(nP1, nP1Int, c(1.5, 2.0));
+      mna.addIdealTransformer(`mc:${instId}`, nP1Int, nP2, nS1, nS2, mc.n2 / mc.n1);
+      loadRecords.push({ id: `${instId}:P`, kind: 'mc_pri', n1: nP1, n2: nP2, Z: c(mc.Z_pri_r, mc.Z_pri_x) });
+    } else if (base === 'oscilloscope') {
+      const nX = getNode(`${instId}:X`);
+      const nY = getNode(`${instId}:Y`);
+      const nG = getNode(`${instId}:GND`);
+      mna.addImpedance(nX, nG, c(1e7, 0));
+      mna.addImpedance(nY, nG, c(1e7, 0));
+    }
+  }
+
+  const solved = mna.solve();
+
+  // Extract meter readings & per-load phasors
+  const meterReadings = {};
+  const loadMetrics = [];
+
+  if (solved.ok) {
+    const Vnode = (termId) => solved.nodeVoltages[getNode(termId)] || C0;
+
+    for (const instId of instruments) {
+      const base = instId.split('#')[0];
+
+      if (base === 'voltmeter') {
+        const dV = cSub(Vnode(`${instId}:V`), Vnode(`${instId}:COM`));
+        meterReadings[instId] = { type: 'V', value: cAbs(dV), phasor: dV };
+      } else if (base === 'ammeter') {
+        const IA = solved.branchCurrents.get(`am:${instId}:A`) || C0;
+        const I10 = solved.branchCurrents.get(`am:${instId}:10A`) || C0;
+        const I = { re: IA.re + I10.re, im: IA.im + I10.im };
+        meterReadings[instId] = {
+          type: 'A',
+          value: cAbs(I),
+          phasor: I,
+          used10A: cAbs(I10) > 1e-4,
+          usedA: cAbs(IA) > 1e-4,
+        };
+      } else if (base === 'wattmeter' || base === 'wattmeter_ganz') {
+        const vPlus = base === 'wattmeter' ? `${instId}:V_star` : `${instId}:U_star`;
+        const vMinus = base === 'wattmeter' ? `${instId}:V` : `${instId}:U`;
+        const Vcoil = cSub(Vnode(vPlus), Vnode(vMinus));
+        const Icoil = solved.branchCurrents.get(`wm:${instId}`) || C0;
+        // Exact signed active power: P = Re(V_coil * conj(I_coil))
+        // Automatically negative if I*/V* polarity is reversed!
+        const S_complex = cMul(Vcoil, cConj(Icoil));
+        meterReadings[instId] = {
+          type: 'W',
+          value: S_complex.re,
+          Q: S_complex.im,
+          I: cAbs(Icoil),
+          V: cAbs(Vcoil),
+        };
+      } else if (base === 'oscilloscope') {
+        const dVx = cSub(Vnode(`${instId}:X`), Vnode(`${instId}:GND`));
+        const dVy = cSub(Vnode(`${instId}:Y`), Vnode(`${instId}:GND`));
+        meterReadings[instId] = {
+          type: 'OSC',
+          value: cAbs(dVx),
+          vx: cAbs(dVx),
+          vy: cAbs(dVy),
+        };
+      }
+    }
+
+    for (const ld of loadRecords) {
+      const dV = cSub(solved.nodeVoltages[ld.n1] || C0, solved.nodeVoltages[ld.n2] || C0);
+      const vMag = cAbs(dV);
+      const zMag = cAbs(ld.Z);
+      const iMag = zMag > 1e-9 ? vMag / zMag : 0;
+      loadMetrics.push({ id: ld.id, kind: ld.kind, V: vMag, I: iMag });
+    }
+  }
+
+  return {
+    ok: solved.ok,
+    meterReadings,
+    loadMetrics,
+    getNode,
+    uf,
+  };
+}
+
+/**
+ * High-level live simulation wrapper for the UI & 3D analog needles.
+ */
+export function solveMontageCircuit({
+  montage,
+  variant = null,
+  wires = [],
+  sourceVoltage = 0,
+  powerOn = false,
+  rheostatOhms = 100,
+  customCalibres = {},
+  validation,
+}) {
+  const instruments = montage.getInstruments ? montage.getInstruments(variant) : montage.instruments;
+  const rawU = powerOn ? Math.max(0, Math.min(250, Number(sourceVoltage) || 0)) : 0;
+
+  // Trip breaker on critical fault when energized
+  if (powerOn && validation && !validation.isEnergizable) {
+    const needles = {};
+    for (const id of instruments) {
+      const base = id.split('#')[0];
+      if (base === 'ammeter' && validation.isAmmeterParallel && rawU > 0) {
+        needles[id] = 1.08;
+      } else {
+        needles[id] = 0;
+      }
+    }
+    return {
+      energized: false,
+      breakerTripped: rawU > 0,
+      U: 0,
+      I: 0,
+      P: 0,
+      S: 0,
+      Q: 0,
+      cosPhi: 0,
+      meterReadings: {},
+      needles,
+      overloads: { rheostat: false },
+    };
+  }
+
+  const solved = runComplexPhasorSolve({
+    instruments,
+    wires,
+    sourceVoltage: rawU,
+    rheostatOhms,
+  });
+
+  const clampNeedle = (val) => Math.max(-0.12, Math.min(1.06, val));
+  const ranges = montage.meterRanges || {};
+  const needles = {};
+  const overloads = { rheostat: false };
+  const meterStatuses = {};
+
+  // Compute per-instrument normalized needle deflections & calibre accuracy status
+  for (const id of instruments) {
+    const base = id.split('#')[0];
+    const r = solved.meterReadings[id];
+    const defaultScale = ranges[id] || (base === 'voltmeter' ? 150 : base === 'ammeter' ? 1 : 60);
+    const maxScale = customCalibres[id] || defaultScale;
+    if (!r) {
+      if (base === 'voltmeter' || base === 'ammeter' || base === 'wattmeter' || base === 'wattmeter_ganz') {
+        meterStatuses[id] = { calibre: maxScale, value: 0, divisions: 0, status: 'idle' };
+      }
+      continue;
+    }
+    needles[id] = clampNeedle(r.value / maxScale);
+    const absVal = Math.abs(r.value);
+    const isOver = absVal > maxScale;
+    if (isOver) overloads[id] = true;
+    let calStatus = 'idle';
+    if (powerOn && rawU > 0 && absVal > 1e-4) {
+      if (isOver) calStatus = 'overload';
+      else if (absVal < 0.2 * maxScale) calStatus = 'low';
+      else calStatus = 'optimal';
+    }
+    meterStatuses[id] = {
+      calibre: maxScale,
+      value: r.value,
+      divisions: (r.value / maxScale) * 100,
+      status: calStatus,
+    };
+  }
+
+  for (const ld of solved.loadMetrics) {
+    if (ld.kind === 'R' && ld.I > 1.8) {
+      overloads.rheostat = true;
+    }
+  }
+
+  // Aggregate summary quantities U, I, P, S, Q, cos(phi)
+  const vmIds = instruments.filter((id) => id.split('#')[0] === 'voltmeter');
+  const amIds = instruments.filter((id) => id.split('#')[0] === 'ammeter');
+  const wmIds = instruments.filter((id) => {
+    const b = id.split('#')[0];
+    return b === 'wattmeter' || b === 'wattmeter_ganz';
+  });
+
+  const U_meas = vmIds.length > 0 ? solved.meterReadings[vmIds[0]]?.value || 0 : rawU;
+  const I_meas = amIds.length > 0 ? solved.meterReadings[amIds[0]]?.value || 0 : 0;
+
+  let P_meas = 0;
+  let S_meas = 0;
+  let Q_meas = 0;
+
+  if (montage.category === 'tp1_tri') {
+    const w1 = wmIds[0] ? solved.meterReadings[wmIds[0]]?.value || 0 : 0;
+    const w2 = wmIds[1] ? solved.meterReadings[wmIds[1]]?.value || 0 : 0;
+    P_meas = w1 + w2;
+    Q_meas = Math.sqrt(3) * (w1 - w2);
+    S_meas = Math.sqrt(3) * U_meas * I_meas;
+  } else if (montage.category === 'elt_boucherot') {
+    const wB = wmIds[0] ? solved.meterReadings[wmIds[0]]?.value || 0 : 0;
+    Q_meas = Math.sqrt(3) * wB;
+    S_meas = Math.sqrt(3) * U_meas * I_meas;
+    P_meas = Math.sqrt(Math.max(0, S_meas * S_meas - Q_meas * Q_meas));
+  } else {
+    P_meas = wmIds[0] ? solved.meterReadings[wmIds[0]]?.value || 0 : 0;
+    S_meas = U_meas * I_meas;
+    Q_meas = Math.sqrt(Math.max(0, S_meas * S_meas - P_meas * P_meas));
+  }
+
+  const oscReading = solved.meterReadings.oscilloscope || null;
+  const mc = LAB_COMPONENT_PARAMS.magneticCore;
+  const oscActive = Boolean(powerOn && rawU > 0 && oscReading && oscReading.vx > 0.05 && oscReading.vy > 0.02);
+  const oscilloscopeData = oscReading
+    ? {
+        active: oscActive,
+        vx: oscReading.vx,
+        vy: oscReading.vy,
+        Hmax: (mc.n1 / (mc.r_shunt * (mc.l_cm / 100))) * oscReading.vx * Math.SQRT2,
+        Bmax: ((mc.R_int * LAB_COMPONENT_PARAMS.C_cap) / (mc.n2 * (mc.s_cm2 * 1e-4))) * oscReading.vy * Math.SQRT2,
+      }
+    : null;
+
+  const cosPhi = S_meas > 1e-4 ? Math.max(-1, Math.min(1, P_meas / S_meas)) : 0;
+
+  return {
+    energized: powerOn && rawU > 0,
+    breakerTripped: false,
+    U: U_meas,
+    I: I_meas,
+    P: P_meas,
+    S: S_meas,
+    Q: Q_meas,
+    cosPhi,
+    meterReadings: solved.meterReadings,
+    loadMetrics: solved.loadMetrics,
+    needles,
+    overloads,
+    meterStatuses,
+    oscilloscopeData,
+  };
+}
+
+/**
+ * Backward-compatible export for Step 1 tests.
+ */
+export function solveTP1MonophaseR({
+  variacVoltage = 0,
+  variacPowerOn = false,
+  rheostatOhms = 100,
+  validation,
+  wires = [],
+}) {
+  const sim = solveMontageCircuit({
+    montage: {
+      id: 'tp1_mono_simple',
+      category: 'tp1_mono',
+      instruments: ['variac', 'voltmeter', 'ammeter', 'wattmeter', 'rheostat'],
+      meterRanges: { voltmeter: 75, ammeter: 1, wattmeter: 60 },
+    },
+    wires,
+    sourceVoltage: variacVoltage,
+    powerOn: variacPowerOn,
+    rheostatOhms,
+    validation,
+  });
+  return {
+    ...sim,
+    readings: {
+      voltmeterV: sim.meterReadings.voltmeter?.value || 0,
+      ammeterA: sim.meterReadings.ammeter?.value || 0,
+      wattmeterW: sim.meterReadings.wattmeter?.value || 0,
+    },
+    needles: {
+      voltmeter: sim.needles.voltmeter || 0,
+      ammeter: sim.needles.ammeter || 0,
+      wattmeter: sim.needles.wattmeter || 0,
+    },
+  };
+}

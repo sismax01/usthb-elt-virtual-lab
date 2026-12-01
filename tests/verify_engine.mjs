@@ -1,0 +1,437 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { validateMontage } from '../src/engine/netlistValidator.js';
+import { solveMontageCircuit } from '../src/engine/circuitSolver.js';
+import { ALL_MONTAGES, MONTAGES_BY_ID } from '../src/montages/montagesRegistry.js';
+import {
+  INSTRUMENT_LIST,
+  formatTerminalName,
+  getCatalogSpec,
+  getTerminalWorldPosition,
+} from '../src/montages/instrumentCatalog.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = path.resolve(__dirname, '..');
+
+console.log('=== 1. Testing ALL 7 USTHB Exam Montages (Auto-Wire + Complex AC Phasor Solver) ===');
+
+assert.equal(ALL_MONTAGES.length, 10, 'Must contain 7 Auto + 3 ELT-only montages = 10 total');
+
+// 1) TP1 Charge Simple: R, L, C
+for (const v of ['R', 'L', 'C']) {
+  const m = MONTAGES_BY_ID.tp1_mono_simple;
+  const wires = m.getAutoWires(v);
+  const val = validateMontage({ montage: m, variant: v, wires, sourceVoltage: 50, powerOn: true });
+  assert.equal(val.status, 'valid', `TP1 Simple ${v} must be valid`);
+  const sim = solveMontageCircuit({ montage: m, variant: v, wires, sourceVoltage: 50, powerOn: true, validation: val });
+  assert.ok(Math.abs(sim.U - 50) < 0.2, `U should be ~50V for ${v}`);
+  assert.ok(sim.I > 0.05, `I should be non-zero for ${v}`);
+  if (v === 'R') {
+    assert.ok(Math.abs(sim.I - 0.5) < 0.01 && Math.abs(sim.P - 25) < 0.2);
+  }
+  console.log(`  [PASS] #1 TP1 Simple (${v}): U=${sim.U.toFixed(1)}V, I=${sim.I.toFixed(2)}A, P=${sim.P.toFixed(1)}W, cosφ=${sim.cosPhi.toFixed(2)}`);
+}
+
+// 2) TP1 Charges en Série: RL, RC, LC, RLC
+for (const v of ['RL', 'RC', 'LC', 'RLC']) {
+  const m = MONTAGES_BY_ID.tp1_mono_serie;
+  const wires = m.getAutoWires(v);
+  const val = validateMontage({ montage: m, variant: v, wires, sourceVoltage: 50, powerOn: true });
+  assert.equal(val.status, 'valid', `TP1 Série ${v} must be valid`);
+  const sim = solveMontageCircuit({ montage: m, variant: v, wires, sourceVoltage: 50, powerOn: true, validation: val });
+  assert.ok(sim.I > 0.05, `I must flow in ${v} series`);
+  console.log(`  [PASS] #2 TP1 Série (${v}): U=${sim.U.toFixed(1)}V, I=${sim.I.toFixed(2)}A, P=${sim.P.toFixed(1)}W, cosφ=${sim.cosPhi.toFixed(2)}`);
+}
+
+// 3) TP1 Charges en Parallèle: RL, RC, LC, RLC
+for (const v of ['RL', 'RC', 'LC', 'RLC']) {
+  const m = MONTAGES_BY_ID.tp1_mono_parallele;
+  const wires = m.getAutoWires(v);
+  const val = validateMontage({ montage: m, variant: v, wires, sourceVoltage: 50, powerOn: true });
+  assert.equal(val.status, 'valid', `TP1 Parallèle ${v} must be valid`);
+  const sim = solveMontageCircuit({ montage: m, variant: v, wires, sourceVoltage: 50, powerOn: true, validation: val });
+  assert.ok(sim.I > 0.1, `Total I must flow in ${v} parallel`);
+  console.log(`  [PASS] #3 TP1 Parallèle (${v}): U=${sim.U.toFixed(1)}V, I=${sim.I.toFixed(2)}A, P=${sim.P.toFixed(1)}W, cosφ=${sim.cosPhi.toFixed(2)}`);
+}
+
+// 4) TP1 Triphasé 2 Wattmètres Étoile (Y)
+{
+  const m = MONTAGES_BY_ID.tp1_tri_etoile;
+  const wires = m.getAutoWires();
+  const val = validateMontage({ montage: m, wires, sourceVoltage: 20, powerOn: true, rheostatOhms: 100 });
+  assert.equal(val.status, 'valid', 'TP1 Triphasé Y must be valid');
+  const sim = solveMontageCircuit({ montage: m, wires, sourceVoltage: 20, powerOn: true, rheostatOhms: 100, validation: val });
+  // P = U^2 / R = 400 / 100 = 4.0 W for balanced Y pure R!
+  assert.ok(Math.abs(sim.P - 4.0) < 0.05, `Expected P=4.0W for Y, got ${sim.P}`);
+  assert.ok(Math.abs(sim.Q) < 0.05, `Expected Q=0 for pure R Y, got ${sim.Q}`);
+  console.log(`  [PASS] #4 TP1 Triphasé Y: U=${sim.U.toFixed(1)}V, I=${sim.I.toFixed(3)}A, P=W1+W2=${sim.P.toFixed(2)}W, Q=${sim.Q.toFixed(2)}var`);
+}
+
+// 5) TP1 Triphasé 2 Wattmètres Triangle (Δ)
+{
+  const m = MONTAGES_BY_ID.tp1_tri_triangle;
+  const wires = m.getAutoWires();
+  const val = validateMontage({ montage: m, wires, sourceVoltage: 20, powerOn: true, rheostatOhms: 100 });
+  assert.equal(val.status, 'valid', 'TP1 Triphasé Δ must be valid');
+  const sim = solveMontageCircuit({ montage: m, wires, sourceVoltage: 20, powerOn: true, rheostatOhms: 100, validation: val });
+  // P = 3 * U^2 / R = 12.0 W (3x Star!)
+  assert.ok(Math.abs(sim.P - 12.0) < 0.1, `Expected P=12.0W for Δ, got ${sim.P}`);
+  console.log(`  [PASS] #5 TP1 Triphasé Δ: U=${sim.U.toFixed(1)}V, I=${sim.I.toFixed(3)}A, P=W1+W2=${sim.P.toFixed(2)}W`);
+}
+
+// 6) TP3 Transformateur Essai à vide (U1n = 220V -> U20 = 24V)
+{
+  const m = MONTAGES_BY_ID.tp3_transfo_vide;
+  const wires = m.getAutoWires();
+  const val = validateMontage({ montage: m, wires, sourceVoltage: 220, powerOn: true });
+  assert.equal(val.status, 'valid', 'TP3 Essai à vide must be valid');
+  const sim = solveMontageCircuit({ montage: m, wires, sourceVoltage: 220, powerOn: true, validation: val });
+  const v2 = sim.meterReadings['voltmeter#2']?.value || 0;
+  assert.ok(Math.abs(v2 - 24.0) < 0.3, `Expected V2 ≈ 24.0V, got ${v2}`);
+  console.log(`  [PASS] #6 TP3 Essai à vide: U1=${sim.U.toFixed(1)}V, U20=${v2.toFixed(2)}V, I10=${sim.I.toFixed(3)}A, P10=${sim.P.toFixed(2)}W`);
+}
+
+// 7) TP3 Transformateur Essai en court-circuit (U1cc = 8V, A2 on 10A)
+{
+  const m = MONTAGES_BY_ID.tp3_transfo_cc;
+  const wires = m.getAutoWires();
+  const val = validateMontage({ montage: m, wires, sourceVoltage: 8, powerOn: true });
+  assert.equal(val.status, 'valid', 'TP3 Essai CC at 8V must be valid');
+  const sim = solveMontageCircuit({ montage: m, wires, sourceVoltage: 8, powerOn: true, validation: val });
+  const a2 = sim.meterReadings['ammeter#2']?.value || 0;
+  assert.ok(a2 > 2.0, `Expected secondary I2cc > 2A, got ${a2}`);
+  console.log(`  [PASS] #7 TP3 Essai CC: U1cc=${sim.U.toFixed(1)}V, I1cc=${sim.I.toFixed(2)}A, I2cc=${a2.toFixed(2)}A, P1cc=${sim.P.toFixed(2)}W`);
+}
+
+
+// 8) [ELT ONLY] TP2 Méthode de Boucherot (Étoile Y, U = 20V, R = 33Ω)
+{
+  const m = MONTAGES_BY_ID.elt_boucherot;
+  const wires = m.getAutoWires();
+  const val = validateMontage({ montage: m, wires, sourceVoltage: 20, powerOn: true, rheostatOhms: 33 });
+  assert.equal(val.status, 'valid', 'ELT Boucherot must be valid');
+  const sim = solveMontageCircuit({ montage: m, wires, sourceVoltage: 20, powerOn: true, rheostatOhms: 33, validation: val });
+  assert.ok(Math.abs(sim.Q) < 0.05, `Expected Q ≈ 0 for pure resistive Boucherot, got ${sim.Q}`);
+  console.log(`  [PASS] #8 [ELT] Boucherot: U=${sim.U.toFixed(1)}V, I=${sim.I.toFixed(3)}A, Q=√3·W=${sim.Q.toFixed(2)}var`);
+}
+
+// 9) [ELT ONLY] TP3 Méthode Volt-Ampéremétrique DC (R1 & R2) + Montage Amont warning
+for (const v of ['R1', 'R2']) {
+  const m = MONTAGES_BY_ID.elt_transfo_dc;
+  const wires = m.getAutoWires(v);
+  const val = validateMontage({ montage: m, variant: v, wires, sourceVoltage: 3, powerOn: true });
+  assert.equal(val.status, 'valid', `ELT Transfo DC (${v}) must be valid`);
+  const sim = solveMontageCircuit({ montage: m, variant: v, wires, sourceVoltage: 3, powerOn: true, validation: val });
+  const rMeas = sim.U / Math.max(sim.I, 1e-6);
+  const expectedR = v === 'R2' ? 1.2 : 6.5;
+  assert.ok(Math.abs(rMeas - expectedR) < 0.05, `Expected ${v}=${expectedR}Ω, got ${rMeas}`);
+  console.log(`  [PASS] #9 [ELT] Volt-Ampéremétrique (${v}): V=${sim.U.toFixed(1)}V, I=${sim.I.toFixed(2)}A, R=${rMeas.toFixed(2)}Ω`);
+}
+{
+  const m = MONTAGES_BY_ID.elt_transfo_dc;
+  // Montage Amont: Voltmeter across DC source instead of across P1-P2
+  const amontWires = m.getAutoWires('R1').map((w) =>
+    w.id === 'dc-4' ? { ...w, to: 'alim_dc_variable:PLUS' } : w
+  );
+  const val = validateMontage({ montage: m, variant: 'R1', wires: amontWires, sourceVoltage: 3, powerOn: true });
+  assert.equal(val.status, 'warning', 'Montage Amont must trigger exam reminder warning');
+  assert.ok(val.warnings.some((w) => w.code === 'DC_MONTAGE_AMONT'));
+  console.log('  [PASS] #9b [ELT] Montage Amont flagged with DC_MONTAGE_AMONT reminder');
+}
+
+// 10) [ELT ONLY] TP4 Circuit Magnétique — Cycle d'Hystérésis B(H) + shunt short trap
+{
+  const m = MONTAGES_BY_ID.elt_tp4_hysteresis;
+  const wires = m.getAutoWires();
+  const val = validateMontage({ montage: m, wires, sourceVoltage: 50, powerOn: true });
+  assert.equal(val.status, 'valid', 'ELT TP4 Hysteresis must be valid');
+  const sim = solveMontageCircuit({ montage: m, wires, sourceVoltage: 50, powerOn: true, validation: val });
+  assert.ok(sim.oscilloscopeData?.active, 'Oscilloscope hysteresis loop must be active');
+  assert.ok(sim.oscilloscopeData.vx > 1 && sim.oscilloscopeData.vy > 0.5);
+  console.log(`  [PASS] #10 [ELT] TP4 Hystérésis B(H): Vr=${sim.oscilloscopeData.vx.toFixed(2)}V, Vc=${sim.oscilloscopeData.vy.toFixed(2)}V, Hmax=${sim.oscilloscopeData.Hmax.toFixed(0)}A/m`);
+
+  const shortVal = validateMontage({
+    montage: m,
+    wires: [{ id: 'sh-s', from: 'circuit_magnetique:r_in', to: 'circuit_magnetique:r_out', color: '#dc2626' }],
+    sourceVoltage: 50,
+    powerOn: true,
+  });
+  assert.equal(shortVal.status, 'danger');
+  assert.ok(shortVal.culpritWireIds.includes('sh-s'));
+  console.log('  [PASS] #10b [ELT] TP4 shunt short circuit blocked + culprit wire traced');
+}
+
+console.log('\n=== 2. Testing Valid Permutations, Reversed Polarity & Safety Traps ===');
+
+// Permutation: W before A, voltmeter aval across load, daisy-chained neutral, swapped R ends
+{
+  const m = MONTAGES_BY_ID.tp1_mono_simple;
+  const altWires = [
+    { id: '1', from: 'variac:Ph', to: 'wattmeter:I_star', color: '#dc2626' },
+    { id: '2', from: 'wattmeter:I', to: 'ammeter:COM', color: '#dc2626' },
+    { id: '3', from: 'ammeter:A', to: 'rheostat:S', color: '#dc2626' },
+    { id: '4', from: 'rheostat:E', to: 'voltmeter:COM', color: '#2563eb' },
+    { id: '5', from: 'voltmeter:COM', to: 'wattmeter:V', color: '#2563eb' },
+    { id: '6', from: 'wattmeter:V', to: 'variac:N', color: '#2563eb' },
+    { id: '7', from: 'voltmeter:V', to: 'rheostat:S', color: '#ea580c' },
+    { id: '8', from: 'wattmeter:V_star', to: 'variac:Ph', color: '#9333ea' },
+  ];
+  const val = validateMontage({ montage: m, variant: 'R', wires: altWires, sourceVoltage: 50, powerOn: true });
+  assert.equal(val.status, 'valid', 'Equivalent permutation must pass');
+  console.log('  [PASS] Electrically equivalent permutation (W->A, V aval, daisy-chain N) accepted');
+}
+
+// Reversed Wattmeter polarity -> negative deflection & warning
+{
+  const m = MONTAGES_BY_ID.tp1_mono_simple;
+  const revWires = m.getAutoWires('R').map((w) => {
+    if (w.id === 'w-wv-j') return { ...w, from: 'wattmeter:V_star', to: 'variac:N' };
+    if (w.id === 'w-wv-n') return { ...w, from: 'wattmeter:V', to: 'wattmeter:I_star' };
+    return w;
+  });
+  const val = validateMontage({ montage: m, variant: 'R', wires: revWires, sourceVoltage: 50, powerOn: true });
+  assert.equal(val.status, 'warning', 'Reversed wattmeter polarity must trigger warning');
+  const sim = solveMontageCircuit({ montage: m, variant: 'R', wires: revWires, sourceVoltage: 50, powerOn: true, validation: val });
+  assert.ok(sim.P < -20 && sim.needles.wattmeter < 0, 'Reversed wattmeter must deflect negatively');
+  console.log(`  [PASS] Reversed wattmeter polarity produces negative reading (${sim.P.toFixed(1)}W) & warning`);
+}
+
+
+// Step 6A: Triangle (Delta) flipped E/S on rheostat#1 -> warning TRI_DELTA_ES_ORDER
+{
+  const m = MONTAGES_BY_ID.tp1_tri_triangle;
+  const swapR1 = (t) => (t === 'rheostat#1:E' ? 'rheostat#1:S' : t === 'rheostat#1:S' ? 'rheostat#1:E' : t);
+  const flippedWires = m.getAutoWires().map((w) => ({ ...w, from: swapR1(w.from), to: swapR1(w.to) }));
+  const val = validateMontage({ montage: m, wires: flippedWires, sourceVoltage: 20, powerOn: true, rheostatOhms: 100 });
+  assert.equal(val.status, 'warning', 'Flipped E/S in Triangle must trigger exam warning');
+  assert.ok(val.warnings.some((w) => w.code === 'TRI_DELTA_ES_ORDER'));
+  console.log('  [PASS] Step 6: Triangle (Δ) flipped E/S flagged with TRI_DELTA_ES_ORDER warning');
+}
+
+// Step 6B: Etoile (Y) mixed E/S neutral -> warning TRI_STAR_ES_ORDER
+{
+  const m = MONTAGES_BY_ID.tp1_tri_etoile;
+  const swapR1 = (t) => (t === 'rheostat#1:E' ? 'rheostat#1:S' : t === 'rheostat#1:S' ? 'rheostat#1:E' : t);
+  const mixedWires = m.getAutoWires().map((w) => ({ ...w, from: swapR1(w.from), to: swapR1(w.to) }));
+  const val = validateMontage({ montage: m, wires: mixedWires, sourceVoltage: 20, powerOn: true, rheostatOhms: 100 });
+  assert.equal(val.status, 'warning', 'Mixed E/S neutral in Etoile must trigger exam warning');
+  assert.ok(val.warnings.some((w) => w.code === 'TRI_STAR_ES_ORDER'));
+  console.log('  [PASS] Step 6: Étoile (Y) mixed E/S neutral flagged with TRI_STAR_ES_ORDER warning');
+}
+
+// Step 6C: Manual Calibre overload / low / optimal statuses
+{
+  const m = MONTAGES_BY_ID.tp1_mono_simple;
+  const wires = m.getAutoWires('R');
+  const val = validateMontage({ montage: m, variant: 'R', wires, sourceVoltage: 50, powerOn: true });
+  const simOver = solveMontageCircuit({
+    montage: m, variant: 'R', wires, sourceVoltage: 50, powerOn: true,
+    customCalibres: { voltmeter: 30 }, validation: val,
+  });
+  assert.equal(simOver.meterStatuses.voltmeter.status, 'overload');
+  const simLow = solveMontageCircuit({
+    montage: m, variant: 'R', wires, sourceVoltage: 50, powerOn: true,
+    customCalibres: { voltmeter: 300 }, validation: val,
+  });
+  assert.equal(simLow.meterStatuses.voltmeter.status, 'low');
+  const simOpt = solveMontageCircuit({
+    montage: m, variant: 'R', wires, sourceVoltage: 50, powerOn: true,
+    customCalibres: { voltmeter: 150 }, validation: val,
+  });
+  assert.equal(simOpt.meterStatuses.voltmeter.status, 'optimal');
+  console.log('  [PASS] Step 6: Manual Calibre overload / <20% / optimal detection verified');
+}
+
+// Safety Trap 1: Direct Ph-N short circuit
+{
+  const m = MONTAGES_BY_ID.tp1_mono_simple;
+  const val = validateMontage({
+    montage: m,
+    variant: 'R',
+    wires: [{ id: 's', from: 'variac:Ph', to: 'variac:N', color: '#dc2626' }],
+    sourceVoltage: 50,
+    powerOn: true,
+  });
+  assert.equal(val.status, 'danger');
+  assert.equal(val.isShortCircuit, true);
+  assert.ok(
+    Array.isArray(val.culpritWireIds) && val.culpritWireIds.includes('s'),
+    'Direct Ph-N short must identify culprit wire "s"'
+  );
+  console.log('  [PASS] Trap: Direct Ph-N short circuit blocked + culprit wire traced');
+}
+
+// Safety Trap 2: Ammeter in parallel across source
+{
+  const m = MONTAGES_BY_ID.tp1_mono_simple;
+  const val = validateMontage({
+    montage: m,
+    variant: 'R',
+    wires: [
+      { id: 'a1', from: 'variac:Ph', to: 'ammeter:A', color: '#dc2626' },
+      { id: 'a2', from: 'variac:N', to: 'ammeter:COM', color: '#2563eb' },
+    ],
+    sourceVoltage: 50,
+    powerOn: true,
+  });
+  assert.equal(val.status, 'danger');
+  assert.equal(val.isAmmeterParallel, true);
+  assert.ok(
+    Array.isArray(val.culpritWireIds) &&
+      val.culpritWireIds.includes('a1') &&
+      val.culpritWireIds.includes('a2'),
+    'Ammeter in parallel must identify culprit wires "a1" and "a2"'
+  );
+  console.log('  [PASS] Trap: Ammeter in parallel flagged as danger + culprit wires traced');
+}
+
+// Safety Trap 3: Shorted transformer secondary without A2
+{
+  const m = MONTAGES_BY_ID.tp3_transfo_cc;
+  const val = validateMontage({
+    montage: m,
+    wires: [{ id: 'txs', from: 'transformateur_mono:S1', to: 'transformateur_mono:S2', color: '#dc2626' }],
+    sourceVoltage: 8,
+    powerOn: true,
+  });
+  assert.equal(val.status, 'danger');
+  assert.equal(val.isShortCircuit, true);
+  assert.ok(
+    Array.isArray(val.culpritWireIds) && val.culpritWireIds.includes('txs'),
+    'Direct secondary short must identify culprit wire "txs"'
+  );
+  console.log('  [PASS] Trap: Direct transformer secondary short without A2 blocked + culprit wire traced');
+}
+
+// Safety Trap 4: Unsafe Variac voltage > 10V on Essai en court-circuit
+{
+  const m = MONTAGES_BY_ID.tp3_transfo_cc;
+  const val = validateMontage({
+    montage: m,
+    wires: m.getAutoWires(),
+    sourceVoltage: 20,
+    powerOn: true,
+  });
+  assert.equal(val.status, 'danger');
+  assert.ok(val.errors.some((e) => e.code === 'TRANSFO_CC_UNSAFE_VOLTAGE'));
+  console.log('  [PASS] Trap: Unsafe U1cc > 10V on Essai en court-circuit blocked');
+}
+
+console.log('\n=== 3. Full 17-Instrument Catalog, Import Resolution & GPU Cooling Audit ===');
+
+assert.equal(INSTRUMENT_LIST.length, 17);
+const posMap = Object.fromEntries(INSTRUMENT_LIST.map((i) => [i.id, i.defaultPosition]));
+for (const inst of INSTRUMENT_LIST) {
+  for (const term of inst.terminals) {
+    const p = getTerminalWorldPosition(inst.id, term.id, posMap);
+    assert.ok(p.every((n) => Number.isFinite(n)));
+  }
+}
+assert.equal(getCatalogSpec('wattmeter#2')?.id, 'wattmeter');
+assert.ok(formatTerminalName('wattmeter#2:I_star').includes('#2'));
+
+function walk(dir, acc = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, acc);
+    else if (/\.(js|jsx)$/.test(entry.name)) acc.push(full);
+  }
+  return acc;
+}
+
+const srcFiles = walk(path.join(projectRoot, 'src'));
+const importRegex = /import\s+(?:[\s\S]*?)\s+from\s+['"]([^'"]+)['"]/g;
+
+for (const file of srcFiles) {
+  const rel = path.relative(projectRoot, file);
+  const code = fs.readFileSync(file, 'utf8');
+  let match;
+  while ((match = importRegex.exec(code)) !== null) {
+    const spec = match[1];
+    if (spec.startsWith('.')) {
+      const resolved = path.resolve(path.dirname(file), spec);
+      assert.ok(fs.existsSync(resolved), `Broken relative import "${spec}" in ${rel}`);
+    }
+  }
+  if (rel.startsWith('src/models/')) {
+    assert.ok(!/\bcastShadow\b/.test(code), `Found castShadow in ${rel}`);
+    assert.ok(!/\breceiveShadow\b/.test(code), `Found receiveShadow in ${rel}`);
+    assert.ok(!/<meshPhysicalMaterial\b/.test(code), `Found <meshPhysicalMaterial> in ${rel}`);
+  }
+  if (rel.startsWith('src/ui/')) {
+    assert.ok(!/backdrop-blur/.test(code), `Found backdrop-blur in ${rel}`);
+  }
+  // Single-pass lexical stripper for comments and string literals
+  let stripped = '';
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    const nx = code[i + 1];
+    if (ch === '/' && nx === '/') {
+      while (i < code.length && code[i] !== '\n') i++;
+    } else if (ch === '/' && nx === '*') {
+      i += 2;
+      while (i < code.length && !(code[i] === '*' && code[i + 1] === '/')) i++;
+      i++;
+    } else if (ch === "'" || ch === '"' || ch === '`') {
+      const q = ch;
+      i++;
+      while (i < code.length && code[i] !== q) {
+        if (code[i] === '\\') i++;
+        i++;
+      }
+    } else {
+      stripped += ch;
+    }
+  }
+
+  for (const [open, close] of [
+    ['{', '}'],
+    ['(', ')'],
+    ['[', ']'],
+  ]) {
+    const oCount = (stripped.match(new RegExp('\\' + open, 'g')) || []).length;
+    const cCount = (stripped.match(new RegExp('\\' + close, 'g')) || []).length;
+    assert.equal(oCount, cCount, `Unbalanced ${open}${close} in ${rel}`);
+  }
+}
+
+console.log(`  [PASS] Verified ${srcFiles.length} source files & all 17 models: zero shadows/physical/blur, all imports resolve.`);
+
+console.log('\n=== 4. Bench Bounds & Zero-Overlap Layout Verification (All 7 Montages) ===');
+
+for (const m of ALL_MONTAGES) {
+  const variants = m.variants && m.variants.length > 0 ? m.variants.map((v) => v.id) : [null];
+  for (const v of variants) {
+    const ids = m.getInstruments(v);
+    const pos = m.getDefaultPositions(v);
+    const boxes = [];
+    for (const id of ids) {
+      const spec = getCatalogSpec(id);
+      const p = pos[id];
+      assert.ok(spec && p, `Missing spec or position for ${m.id}(${v}):${id}`);
+      const minX = p[0] - spec.footprint.width / 2;
+      const maxX = p[0] + spec.footprint.width / 2;
+      const minZ = p[2] - spec.footprint.depth / 2;
+      const maxZ = p[2] + spec.footprint.depth / 2;
+      assert.ok(
+        minX >= -0.845 && maxX <= 0.845 && minZ >= -0.315 && maxZ <= 0.425,
+        `Out of bench bounds in ${m.id}(${v}) for ${id}: x=[${minX.toFixed(3)},${maxX.toFixed(3)}], z=[${minZ.toFixed(3)},${maxZ.toFixed(3)}]`
+      );
+      for (const other of boxes) {
+        const overlapX = minX < other.maxX - 0.005 && maxX > other.minX + 0.005;
+        const overlapZ = minZ < other.maxZ - 0.005 && maxZ > other.minZ + 0.005;
+        assert.ok(
+          !(overlapX && overlapZ),
+          `Overlap detected in ${m.id}(${v}) between ${id} and ${other.id}`
+        );
+      }
+      boxes.push({ id, minX, maxX, minZ, maxZ });
+    }
+  }
+}
+console.log('  [PASS] All 7 montages & variants sit strictly inside bench bounds with ZERO overlaps!');
+
+console.log('\nALL STEP 7 CHECKS PASSED!');

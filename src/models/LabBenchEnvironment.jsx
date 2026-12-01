@@ -1,0 +1,181 @@
+import React, { useMemo } from 'react';
+import { getBenchNumberTexture, getSismaxWallTexture } from './dialTextures.js';
+
+export default function LabBenchEnvironment({ breakerTripped = false }) {
+  const benchNumTex = useMemo(() => getBenchNumberTexture('10'), []);
+  const sismaxTex = useMemo(() => getSismaxWallTexture(), []);
+
+  return (
+    <group name="usthb-lab-bench">
+      {/* Lab room floor */}
+      <mesh position={[0, -0.78, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[10, 10]} />
+        <meshStandardMaterial color="#d8d4ca" roughness={0.85} />
+      </mesh>
+
+      {/* Big Golden SISMAX Wall Signature */}
+      {sismaxTex && (
+        <mesh position={[0, 0.44, -0.605]}>
+          <planeGeometry args={[1.28, 0.35]} />
+          <meshStandardMaterial map={sismaxTex} transparent roughness={0.28} metalness={0.55} />
+        </mesh>
+      )}
+
+      {/* Lab rear wall */}
+      <mesh position={[0, 0.9, -0.62]}>
+        <planeGeometry args={[10, 3.6]} />
+        <meshStandardMaterial color="#e5e7eb" roughness={0.92} />
+      </mesh>
+
+      {/* Main White Laminate Paillasse Tabletop (y = 0) */}
+      <mesh position={[0, -0.018, 0]}>
+        <boxGeometry args={[1.8, 0.036, 0.9]} />
+        <meshStandardMaterial color="#f1f3f2" roughness={0.35} metalness={0.04} />
+      </mesh>
+
+      {/* Dark-grey PVC edge trim */}
+      <mesh position={[0, -0.018, 0.452]}>
+        <boxGeometry args={[1.804, 0.038, 0.006]} />
+        <meshStandardMaterial color="#4b5563" roughness={0.6} />
+      </mesh>
+      <mesh position={[-0.902, -0.018, 0]}>
+        <boxGeometry args={[0.006, 0.038, 0.904]} />
+        <meshStandardMaterial color="#4b5563" roughness={0.6} />
+      </mesh>
+      <mesh position={[0.902, -0.018, 0]}>
+        <boxGeometry args={[0.006, 0.038, 0.904]} />
+        <meshStandardMaterial color="#4b5563" roughness={0.6} />
+      </mesh>
+
+      {/* Steel frame & 4 legs */}
+      {[
+        [-0.82, -0.408, -0.38],
+        [0.82, -0.408, -0.38],
+        [-0.82, -0.408, 0.38],
+        [0.82, -0.408, 0.38],
+      ].map((pos, idx) => (
+        <mesh key={idx} position={pos}>
+          <boxGeometry args={[0.045, 0.74, 0.045]} />
+          <meshStandardMaterial color="#374151" roughness={0.5} metalness={0.5} />
+        </mesh>
+      ))}
+      <mesh position={[0, -0.06, 0]}>
+        <boxGeometry args={[1.66, 0.045, 0.76]} />
+        <meshStandardMaterial color="#374151" roughness={0.55} metalness={0.45} />
+      </mesh>
+
+      {/* Rear Power Console (Goulotte) */}
+      <group position={[0, 0.075, -0.395]}>
+        <mesh>
+          <boxGeometry args={[1.76, 0.15, 0.11]} />
+          <meshStandardMaterial color="#e8ecef" roughness={0.35} metalness={0.12} />
+        </mesh>
+
+        <mesh position={[-0.22, 0, 0.056]}>
+          <boxGeometry args={[0.003, 0.15, 0.002]} />
+          <meshStandardMaterial color="#9ca3af" />
+        </mesh>
+        <mesh position={[0.35, 0, 0.056]}>
+          <boxGeometry args={[0.003, 0.15, 0.002]} />
+          <meshStandardMaterial color="#9ca3af" />
+        </mesh>
+
+        {/* Red 3-Phase Industrial CEE Socket */}
+        <group position={[-0.58, 0.0, 0.058]}>
+          <mesh>
+            <boxGeometry args={[0.095, 0.095, 0.018]} />
+            <meshStandardMaterial color="#d1d5db" roughness={0.45} />
+          </mesh>
+          <mesh position={[0, 0, 0.022]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.036, 0.038, 0.032, 18]} />
+            <meshStandardMaterial color="#e5e7eb" roughness={0.4} />
+          </mesh>
+          <mesh position={[0, 0, 0.039]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.034, 0.034, 0.008, 18]} />
+            <meshStandardMaterial color="#c62828" roughness={0.35} />
+          </mesh>
+          <mesh position={[0, 0.036, 0.034]}>
+            <boxGeometry args={[0.022, 0.012, 0.014]} />
+            <meshStandardMaterial color="#b91c1c" roughness={0.4} />
+          </mesh>
+        </group>
+
+        {/* Red Mushroom Emergency Stop */}
+        <group position={[-0.46, 0.075, 0.0]}>
+          <mesh position={[0, 0.012, 0]}>
+            <cylinderGeometry args={[0.022, 0.024, 0.024, 16]} />
+            <meshStandardMaterial color="#1f2937" roughness={0.5} />
+          </mesh>
+          <mesh position={[0, 0.034, 0]}>
+            <cylinderGeometry args={[0.026, 0.022, 0.024, 18]} />
+            <meshStandardMaterial color="#dc2626" roughness={0.3} />
+          </mesh>
+        </group>
+
+        {/* Circuit Breaker (Disjoncteur) with lightweight translucent cover */}
+        <group position={[-0.08, 0.0, 0.06]}>
+          <mesh>
+            <boxGeometry args={[0.068, 0.084, 0.022]} />
+            <meshStandardMaterial color="#cbd5e1" roughness={0.4} />
+          </mesh>
+          <mesh
+            position={[0, breakerTripped ? -0.012 : 0.012, 0.018]}
+            rotation={[breakerTripped ? 0.55 : -0.55, 0, 0]}
+          >
+            <boxGeometry args={[0.028, 0.026, 0.016]} />
+            <meshStandardMaterial
+              color={breakerTripped ? '#ef4444' : '#1e293b'}
+              emissive={breakerTripped ? '#dc2626' : '#000000'}
+              emissiveIntensity={breakerTripped ? 0.6 : 0}
+              roughness={0.35}
+            />
+          </mesh>
+          <mesh position={[0, 0, 0.026]}>
+            <boxGeometry args={[0.064, 0.078, 0.018]} />
+            <meshStandardMaterial color="#f8fafc" transparent opacity={0.26} roughness={0.15} />
+          </mesh>
+        </group>
+
+        {/* Bench Number Badge "10" */}
+        {benchNumTex && (
+          <mesh position={[0.04, 0.044, 0.057]}>
+            <planeGeometry args={[0.085, 0.052]} />
+            <meshStandardMaterial map={benchNumTex} roughness={0.5} />
+          </mesh>
+        )}
+
+        {/* White Wall Rocker Switch */}
+        <group position={[0.18, 0.004, 0.058]}>
+          <mesh>
+            <boxGeometry args={[0.075, 0.075, 0.012]} />
+            <meshStandardMaterial color="#f8fafc" roughness={0.4} />
+          </mesh>
+          <mesh position={[0, 0, 0.009]} rotation={[0.1, 0, 0]}>
+            <boxGeometry args={[0.042, 0.046, 0.01]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.3} />
+          </mesh>
+        </group>
+
+        {/* White Schuko 230V Outlet */}
+        <group position={[0.46, 0.004, 0.058]}>
+          <mesh>
+            <boxGeometry args={[0.078, 0.078, 0.014]} />
+            <meshStandardMaterial color="#f1f5f9" roughness={0.4} />
+          </mesh>
+          <mesh position={[0, 0, 0.008]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.022, 0.022, 0.006, 16]} />
+            <meshStandardMaterial color="#cbd5e1" roughness={0.5} />
+          </mesh>
+          <mesh position={[-0.009, 0, 0.012]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.003, 0.003, 0.004, 8]} />
+            <meshStandardMaterial color="#111827" />
+          </mesh>
+          <mesh position={[0.009, 0, 0.012]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.003, 0.003, 0.004, 8]} />
+            <meshStandardMaterial color="#111827" />
+          </mesh>
+        </group>
+      </group>
+    </group>
+  );
+}
