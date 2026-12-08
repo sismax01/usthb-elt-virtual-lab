@@ -178,47 +178,43 @@ export default function TransformateurMono({
       ].map((pos, idx) => (
         <mesh key={idx} position={pos}>
           <cylinderGeometry args={[0.014, 0.015, 0.01, 14]} />
-          <meshStandardMaterial color="#b45309" roughness={0.65} />
+          <meshLambertMaterial color="#b45309" />
         </mesh>
       ))}
 
       {/* Bottom folded steel base tray */}
       <mesh position={[0, 0.017, 0]}>
         <boxGeometry args={[0.18, 0.014, 0.18]} />
-        <meshStandardMaterial color="#969c9f" roughness={0.46} metalness={0.32} />
+        <meshLambertMaterial color="#969c9f" />
       </mesh>
 
       {/* Main grey sheet-metal transformer enclosure */}
       <mesh position={[0, 0.084, 0]}>
         <boxGeometry args={[0.174, 0.128, 0.174]} />
-        <meshStandardMaterial color="#a3a8ab" roughness={0.44} metalness={0.28} />
+        <meshLambertMaterial color="#a3a8ab" />
       </mesh>
 
       {/* Slightly overhanging folded top lid */}
       <mesh position={[0, 0.154, 0]}>
         <boxGeometry args={[0.184, 0.02, 0.184]} />
-        <meshStandardMaterial color="#9ca2a6" roughness={0.42} metalness={0.3} />
+        <meshLambertMaterial color="#9ca2a6" />
       </mesh>
 
       {/* Top technical nameplate */}
       <mesh position={[0, 0.1645, -0.012]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.088, 0.044]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={nameplateTex || undefined}
           color={nameplateTex ? '#ffffff' : '#1f2328'}
-          roughness={0.38}
-          metalness={0.35}
         />
       </mesh>
 
       {/* Front panel with S 24V, P 220V, and yellow PE earth sticker */}
       <mesh position={[0, 0.084, 0.0875]}>
         <planeGeometry args={[0.172, 0.124]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={frontTex || undefined}
           color={frontTex ? '#ffffff' : '#a3a8ab'}
-          roughness={0.45}
-          metalness={0.22}
         />
       </mesh>
 

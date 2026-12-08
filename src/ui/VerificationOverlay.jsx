@@ -28,6 +28,8 @@ const CONFETTI_PIECES = [
  * - Incomplete: Sky/amber edge glow + plain-French list of what is still missing.
  */
 export default function VerificationOverlay({
+  variant = null,
+  sourceVoltage = 0,
   result,
   montage,
   wires,
@@ -39,6 +41,7 @@ export default function VerificationOverlay({
   if (!result) return null;
 
   const { status, errors = [], warnings = [], checklist = [], culpritWireIds = [] } = result;
+  const displayTargetU = sourceVoltage > 0 ? sourceVoltage : montage.category === 'elt_transfo_dc' ? (variant === 'R2' ? 0.05 : 0.25) : montage.targetVoltage;
 
   const edgeShadow =
     status === 'valid'
@@ -115,7 +118,7 @@ export default function VerificationOverlay({
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition"
                 >
                   <Power className="w-3.5 h-3.5" />
-                  Mise sous tension ({montage.targetVoltage} V)
+                  Mise sous tension ({displayTargetU} V)
                 </button>
               </div>
             )}
@@ -129,7 +132,7 @@ export default function VerificationOverlay({
                 <AlertTriangle className="w-6 h-6 text-amber-400 shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <h3 className="text-sm font-extrabold text-amber-200">
-                    Montage presque parfait (1 point à corriger)
+                    Montage presque parfait ({warnings.length} point{warnings.length > 1 ? 's' : ''} à corriger)
                   </h3>
                   {warnings.map((w) => (
                     <p key={w.code} className="text-xs text-amber-100/95 leading-snug">
@@ -214,6 +217,15 @@ export default function VerificationOverlay({
                       </li>
                     ))}
                   </ul>
+                  {warnings.length > 0 && (
+                    <div className="mt-2 space-y-1">
+                      {warnings.map((w) => (
+                        <div key={w.code} className="rounded bg-amber-950/80 border border-amber-500/40 px-2 py-1 text-[11px] text-amber-200">
+                          <strong>{w.title} :</strong> {w.message}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
               <button

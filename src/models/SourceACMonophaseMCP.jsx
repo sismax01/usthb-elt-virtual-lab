@@ -203,13 +203,13 @@ export default function SourceACMonophaseMCP({
       {/* Main beige sheet-metal enclosure (y: 0.008 -> 0.148) */}
       <mesh position={[0, 0.078, 0]}>
         <boxGeometry args={[0.240, 0.140, 0.210]} />
-        <meshStandardMaterial color="#ccc6ba" roughness={0.55} metalness={0.18} />
+        <meshLambertMaterial color="#ccc6ba" />
       </mesh>
 
       {/* Top panel with vent slots */}
       <mesh position={[0, 0.1485, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.236, 0.206]} />
-        <meshStandardMaterial map={topTex || undefined} roughness={0.55} metalness={0.15} />
+        <meshLambertMaterial map={topTex || undefined} />
       </mesh>
 
       {/* Top carry handle (black strap + two chrome end brackets) */}
@@ -231,7 +231,7 @@ export default function SourceACMonophaseMCP({
       {/* Front bezel rim & printed faceplate */}
       <mesh position={[0, 0.078, 0.1055]}>
         <planeGeometry args={[0.236, 0.138]} />
-        <meshStandardMaterial map={panelTex || undefined} roughness={0.48} metalness={0.12} />
+        <meshLambertMaterial map={panelTex || undefined} />
       </mesh>
 
       {/* White Recessed European Schuko AC Outlet (left-middle) */}
@@ -239,12 +239,12 @@ export default function SourceACMonophaseMCP({
         {/* Outer square white frame */}
         <mesh>
           <boxGeometry args={[0.056, 0.056, 0.010]} />
-          <meshStandardMaterial color="#ecebe7" roughness={0.35} />
+          <meshLambertMaterial color="#ecebe7" />
         </mesh>
         {/* Recessed circular socket well */}
         <mesh position={[0, 0, 0.004]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.021, 0.021, 0.004, 18]} />
-          <meshStandardMaterial color="#d4d4d0" roughness={0.45} />
+          <meshLambertMaterial color="#d4d4d0" />
         </mesh>
         {/* Left & Right Schuko pin holes */}
         <mesh position={[-0.009, 0.001, 0.0062]} rotation={[Math.PI / 2, 0, 0]}>
@@ -276,12 +276,12 @@ export default function SourceACMonophaseMCP({
         {/* Dark grey knurled cylinder base */}
         <mesh position={[0, 0, 0.010]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.024, 0.025, 0.020, 20]} />
-          <meshStandardMaterial color="#3c4043" roughness={0.5} />
+          <meshLambertMaterial color="#3c4043" />
         </mesh>
         {/* Off-white front cap */}
         <mesh position={[0, 0, 0.021]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.0225, 0.023, 0.004, 20]} />
-          <meshStandardMaterial color="#e8e5dc" roughness={0.35} />
+          <meshLambertMaterial color="#e8e5dc" />
         </mesh>
         {/* Pointer tick near zero position */}
         <mesh position={[-0.014, -0.005, 0.0232]} rotation={[0, 0, 0.35]}>
@@ -298,7 +298,7 @@ export default function SourceACMonophaseMCP({
         </mesh>
         <mesh position={[0, 0, 0.004]} rotation={[0.18, 0, 0]}>
           <boxGeometry args={[0.019, 0.014, 0.006]} />
-          <meshStandardMaterial color="#15803d" roughness={0.3} />
+          <meshLambertMaterial color="#15803d" />
         </mesh>
       </group>
 

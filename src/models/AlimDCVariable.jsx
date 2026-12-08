@@ -291,30 +291,30 @@ export default function AlimDCVariable({
       {/* Main grey sheet-metal enclosure body (y: 0.008 -> 0.142) */}
       <mesh position={[0, 0.075, 0]}>
         <boxGeometry args={[0.220, 0.134, 0.240]} />
-        <meshStandardMaterial color="#c6c8c3" roughness={0.58} metalness={0.2} />
+        <meshLambertMaterial color="#c6c8c3" />
       </mesh>
 
       {/* Perforated top ventilation cover */}
       <mesh position={[0, 0.1425, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.216, 0.236]} />
-        <meshStandardMaterial map={topTex || undefined} roughness={0.58} metalness={0.18} />
+        <meshLambertMaterial map={topTex || undefined} />
       </mesh>
 
       {/* Brushed aluminum recessed front panel */}
       <mesh position={[0, 0.073, 0.1205]}>
         <planeGeometry args={[0.214, 0.130]} />
-        <meshStandardMaterial map={panelTex || undefined} roughness={0.38} metalness={0.32} />
+        <meshLambertMaterial map={panelTex || undefined} />
       </mesh>
 
       {/* Top-Left Analog Voltmeter (0-50V) */}
       <group position={[-0.052, 0.098, 0.123]}>
         <mesh>
           <boxGeometry args={[0.064, 0.040, 0.006]} />
-          <meshStandardMaterial color="#8f959b" roughness={0.35} metalness={0.2} />
+          <meshLambertMaterial color="#8f959b" />
         </mesh>
         <mesh position={[0, 0, 0.0035]}>
           <planeGeometry args={[0.058, 0.035]} />
-          <meshStandardMaterial map={meterTex || undefined} roughness={0.32} />
+          <meshLambertMaterial map={meterTex || undefined} />
         </mesh>
       </group>
 
@@ -337,11 +337,11 @@ export default function AlimDCVariable({
         <group key={`led-${idx}`} position={[0.078, led.y, 0.121]}>
           <mesh rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.0035, 0.0035, 0.003, 12]} />
-            <meshStandardMaterial color="#374151" roughness={0.5} />
+            <meshLambertMaterial color="#374151" />
           </mesh>
           <mesh position={[0, 0, 0.0025]}>
             <sphereGeometry args={[0.0028, 12, 12]} />
-            <meshStandardMaterial color={led.color} roughness={0.25} />
+            <meshLambertMaterial color={led.color} />
           </mesh>
         </group>
       ))}
@@ -351,12 +351,12 @@ export default function AlimDCVariable({
         <group key={`knob-${idx}`} position={[kx, 0.032, 0.121]}>
           <mesh position={[0, 0, 0.009]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.0115, 0.0125, 0.018, 16]} />
-            <meshStandardMaterial color="#585d61" roughness={0.48} />
+            <meshLambertMaterial color="#585d61" />
           </mesh>
           {/* White indicator line */}
           <mesh position={[-0.005, -0.006, 0.0182]} rotation={[0, 0, -0.65]}>
             <boxGeometry args={[0.0018, 0.008, 0.001]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.3} />
+            <meshLambertMaterial color="#f8fafc" />
           </mesh>
         </group>
       ))}

@@ -32,7 +32,7 @@ export default function WattmeterMCP304({
     <group name="instrument-wattmeter-mcp-ms304" onDoubleClick={(e) => { e.stopPropagation(); if (onZoomInstrument) onZoomInstrument(instrumentId); }}>
       <mesh position={[0, 0.025, 0]}>
         <boxGeometry args={[0.156, 0.05, 0.224]} />
-        <meshStandardMaterial color="#dfa024" roughness={0.55} metalness={0.05} />
+        <meshLambertMaterial color="#dfa024" />
       </mesh>
 
       {[
@@ -43,13 +43,13 @@ export default function WattmeterMCP304({
       ].map((pos, idx) => (
         <mesh key={idx} position={pos}>
           <cylinderGeometry args={[0.014, 0.015, 0.054, 12]} />
-          <meshStandardMaterial color="#d4931d" roughness={0.62} />
+          <meshLambertMaterial color="#d4931d" />
         </mesh>
       ))}
 
       <mesh position={[0, 0.051, -0.042]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.132, 0.092]} />
-        <meshStandardMaterial map={dialTex} roughness={0.34} />
+        <meshLambertMaterial map={dialTex} />
       </mesh>
 
       <group ref={needleRef} position={[0, 0.0535, 0.002]}>
@@ -66,7 +66,7 @@ export default function WattmeterMCP304({
       {/* Lightweight acrylic window */}
       <mesh position={[0, 0.056, -0.042]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.134, 0.094]} />
-        <meshStandardMaterial color="#ffffff" transparent opacity={0.14} roughness={0.12} />
+        <meshLambertMaterial color="#ffffff" transparent opacity={0.14} />
       </mesh>
 
       <mesh position={[0, 0.051, 0.056]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -85,13 +85,13 @@ export default function WattmeterMCP304({
         </mesh>
         <mesh position={[0, 0.0145, -0.021]}>
           <boxGeometry args={[0.004, 0.002, 0.009]} />
-          <meshStandardMaterial color="#f8fafc" />
+          <meshLambertMaterial color="#f8fafc" />
         </mesh>
       </group>
 
       <mesh position={[-0.044, 0.0516, 0.09]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.036, 0.014]} />
-        <meshStandardMaterial color="#1d4ed8" roughness={0.4} />
+        <meshLambertMaterial color="#1d4ed8" />
       </mesh>
 
       {spec.terminals.map((term) => (

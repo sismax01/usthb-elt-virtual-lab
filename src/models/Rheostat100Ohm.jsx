@@ -33,12 +33,10 @@ export default function Rheostat100Ohm({
     <group name="instrument-rheostat-100ohm">
       <mesh position={[0, 0.068, 0]}>
         <boxGeometry args={[0.12, 0.118, 0.415]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           color="#52525b"
           emissive={overloaded ? '#dc2626' : '#000000'}
           emissiveIntensity={overloaded ? 0.65 : 0}
-          roughness={0.62}
-          metalness={0.35}
         />
       </mesh>
 
@@ -66,7 +64,7 @@ export default function Rheostat100Ohm({
 
       <mesh position={[0, 0.134, 0]}>
         <boxGeometry args={[0.036, 0.012, 0.418]} />
-        <meshStandardMaterial color="#5a3136" roughness={0.48} metalness={0.12} />
+        <meshLambertMaterial color="#5a3136" />
       </mesh>
 
       <group position={[0, 0.152, sliderZ]}>
@@ -76,7 +74,7 @@ export default function Rheostat100Ohm({
         </mesh>
         <mesh position={[0, 0.014, 0]}>
           <boxGeometry args={[0.032, 0.006, 0.036]} />
-          <meshStandardMaterial color="#374151" roughness={0.5} />
+          <meshLambertMaterial color="#374151" />
         </mesh>
       </group>
 
@@ -91,7 +89,7 @@ export default function Rheostat100Ohm({
       </mesh>
       <mesh position={[0, 0.072, 0.2245]}>
         <planeGeometry args={[0.136, 0.136]} />
-        <meshStandardMaterial map={frontTex} roughness={0.5} />
+        <meshLambertMaterial map={frontTex} />
       </mesh>
 
       {/* Opposite-end Banana Terminals: E (front), S (rear), PE (front) */}

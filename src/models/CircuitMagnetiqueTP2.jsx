@@ -271,13 +271,13 @@ export default function CircuitMagnetiqueTP2({
       {/* Main insulated lab baseplate (base sits cleanly at y = 0) */}
       <mesh position={[0, 0.007, 0]}>
         <boxGeometry args={[0.36, 0.014, 0.22]} />
-        <meshStandardMaterial color="#272b33" roughness={0.58} metalness={0.08} />
+        <meshLambertMaterial color="#272b33" />
       </mesh>
 
       {/* Front silkscreen plate on baseplate */}
       <mesh position={[-0.068, 0.0144, 0.095]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.195, 0.024]} />
-        <meshStandardMaterial map={baseLabelTex} roughness={0.45} />
+        <meshLambertMaterial map={baseLabelTex} />
       </mesh>
 
       {/* ==================== LAMINATED U-I IRON CORE FRAME ==================== */}
@@ -324,7 +324,7 @@ export default function CircuitMagnetiqueTP2({
         <group position={[-0.056, 0.082, 0]}>
           <mesh>
             <boxGeometry args={[0.068, 0.074, 0.068]} />
-            <meshStandardMaterial map={primaryTex} roughness={0.38} metalness={0.35} />
+            <meshLambertMaterial map={primaryTex} />
           </mesh>
           {/* Upper & lower bobbin flanges */}
           <mesh position={[0, 0.04, 0]}>
@@ -341,7 +341,7 @@ export default function CircuitMagnetiqueTP2({
         <group position={[0.056, 0.082, 0]}>
           <mesh>
             <boxGeometry args={[0.068, 0.074, 0.068]} />
-            <meshStandardMaterial map={secondaryTex} roughness={0.38} metalness={0.35} />
+            <meshLambertMaterial map={secondaryTex} />
           </mesh>
           {/* Upper & lower bobbin flanges */}
           <mesh position={[0, 0.04, 0]}>
@@ -359,11 +359,11 @@ export default function CircuitMagnetiqueTP2({
       <group position={[0.1, 0.036, 0.048]}>
         <mesh>
           <boxGeometry args={[0.124, 0.044, 0.078]} />
-          <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.12} />
+          <meshLambertMaterial color="#334155" />
         </mesh>
         <mesh position={[0, 0.0224, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[0.118, 0.072]} />
-          <meshStandardMaterial map={shuntTex} roughness={0.4} />
+          <meshLambertMaterial map={shuntTex} />
         </mesh>
       </group>
 
@@ -371,11 +371,11 @@ export default function CircuitMagnetiqueTP2({
       <group position={[0.1, 0.036, -0.048]}>
         <mesh>
           <boxGeometry args={[0.124, 0.044, 0.08]} />
-          <meshStandardMaterial color="#334155" roughness={0.5} metalness={0.12} />
+          <meshLambertMaterial color="#334155" />
         </mesh>
         <mesh position={[0, 0.0224, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[0.118, 0.074]} />
-          <meshStandardMaterial map={rcTex} roughness={0.4} />
+          <meshLambertMaterial map={rcTex} />
         </mesh>
 
       </group>

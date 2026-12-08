@@ -32,22 +32,22 @@ export default function VoltmeterGanzPDV({
     <group name="instrument-voltmeter-ganz-pdv" onDoubleClick={(e) => { e.stopPropagation(); if (onZoomInstrument) onZoomInstrument(instrumentId); }}>
       <mesh position={[0, 0.032, 0]}>
         <boxGeometry args={[0.246, 0.064, 0.198]} />
-        <meshStandardMaterial color="#8e9398" roughness={0.5} metalness={0.08} />
+        <meshLambertMaterial color="#8e9398" />
       </mesh>
 
       <mesh position={[-0.032, 0.068, 0]}>
         <boxGeometry args={[0.178, 0.016, 0.196]} />
-        <meshStandardMaterial color="#cfd3d6" roughness={0.42} />
+        <meshLambertMaterial color="#cfd3d6" />
       </mesh>
 
       <mesh position={[0.088, 0.0645, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.06, 0.184]} />
-        <meshStandardMaterial color="#e6e8ea" roughness={0.45} />
+        <meshLambertMaterial color="#e6e8ea" />
       </mesh>
 
       <mesh position={[-0.032, 0.0765, -0.012]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.15, 0.12]} />
-        <meshStandardMaterial map={dialTex} roughness={0.32} />
+        <meshLambertMaterial map={dialTex} />
       </mesh>
 
       <group ref={needleRef} position={[-0.032, 0.079, 0.048]}>
@@ -57,14 +57,14 @@ export default function VoltmeterGanzPDV({
         </mesh>
         <mesh position={[0, 0.0004, -0.092]}>
           <boxGeometry args={[0.0022, 0.0014, 0.014]} />
-          <meshStandardMaterial color="#dc2626" />
+          <meshLambertMaterial color="#dc2626" />
         </mesh>
       </group>
 
       {/* Lightweight glass window */}
       <mesh position={[-0.032, 0.0815, -0.012]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.152, 0.122]} />
-        <meshStandardMaterial color="#ffffff" transparent opacity={0.14} roughness={0.1} />
+        <meshLambertMaterial color="#ffffff" transparent opacity={0.14} />
       </mesh>
 
       <mesh position={[-0.032, 0.077, 0.072]}>
@@ -79,7 +79,7 @@ export default function VoltmeterGanzPDV({
         </mesh>
         <mesh position={[0, 0.0115, 0]}>
           <cylinderGeometry args={[0.014, 0.014, 0.003, 14]} />
-          <meshStandardMaterial color="#9ca3af" roughness={0.4} />
+          <meshLambertMaterial color="#9ca3af" />
         </mesh>
         <mesh position={[0, 0.002, -0.016]}>
           <boxGeometry args={[0.005, 0.016, 0.012]} />

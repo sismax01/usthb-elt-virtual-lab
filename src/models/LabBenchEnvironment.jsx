@@ -34,7 +34,7 @@ export default function LabBenchEnvironment({ breakerTripped = false }) {
       {/* Lab room floor */}
       <mesh position={[0, -0.78, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[10, 10]} />
-        <meshStandardMaterial color="#d8d4ca" roughness={0.85} />
+        <meshLambertMaterial color="#d8d4ca" />
       </mesh>
 
       {/* Framed SISMAX Gold/Black Tech Banner on Lab Back Wall */}
@@ -53,13 +53,7 @@ export default function LabBenchEnvironment({ breakerTripped = false }) {
         {bannerTex && (
           <mesh position={[0, 0, 0.004]}>
             <planeGeometry args={[1.14, 0.38]} />
-            <meshStandardMaterial
-              map={bannerTex}
-              emissive="#ffffff"
-              emissiveMap={bannerTex}
-              emissiveIntensity={0.18}
-              roughness={0.25}
-            />
+            <meshBasicMaterial map={bannerTex} toneMapped={false} />
           </mesh>
         )}
       </group>
@@ -67,27 +61,27 @@ export default function LabBenchEnvironment({ breakerTripped = false }) {
       {/* Lab rear wall */}
       <mesh position={[0, 0.9, -0.62]}>
         <planeGeometry args={[10, 3.6]} />
-        <meshStandardMaterial color="#e5e7eb" roughness={0.92} />
+        <meshLambertMaterial color="#e5e7eb" />
       </mesh>
 
       {/* Main White Laminate Paillasse Tabletop (y = 0) */}
       <mesh position={[0, -0.018, 0]}>
         <boxGeometry args={[1.8, 0.036, 0.9]} />
-        <meshStandardMaterial color="#f1f3f2" roughness={0.35} metalness={0.04} />
+        <meshLambertMaterial color="#f1f3f2" />
       </mesh>
 
       {/* Dark-grey PVC edge trim */}
       <mesh position={[0, -0.018, 0.452]}>
         <boxGeometry args={[1.804, 0.038, 0.006]} />
-        <meshStandardMaterial color="#4b5563" roughness={0.6} />
+        <meshLambertMaterial color="#4b5563" />
       </mesh>
       <mesh position={[-0.902, -0.018, 0]}>
         <boxGeometry args={[0.006, 0.038, 0.904]} />
-        <meshStandardMaterial color="#4b5563" roughness={0.6} />
+        <meshLambertMaterial color="#4b5563" />
       </mesh>
       <mesh position={[0.902, -0.018, 0]}>
         <boxGeometry args={[0.006, 0.038, 0.904]} />
-        <meshStandardMaterial color="#4b5563" roughness={0.6} />
+        <meshLambertMaterial color="#4b5563" />
       </mesh>
 
       {/* Steel frame & 4 legs */}

@@ -3,23 +3,23 @@ import * as THREE from 'three';
 import TerminalSocket from './TerminalSocket.jsx';
 
 /**
- * 12 — Bobine PHYWE 06516.00 — 3600 spires (max. 0,2 A • 150 Ω • 0,5 H)
+ * 12 — Bobine PHYWE 06516.00 — 3000 spires (max. 0,2 A • 150 Ω • 0,5 H)
  * Dimensions réalistes en mètres : 0,126 m (L) × 0,094 m (H) × 0,092 m (P).
  * La base repose exactement à y = 0.
  */
 export const BOBINE_3600_SPEC = {
   id: 'bobine_3600',
   modelCode: '12',
-  name: 'Bobine PHYWE 3600 spires (06516.00)',
-  shortName: 'Bobine 3600 sp.',
+  name: 'Bobine PHYWE 3000 spires (06516.00)',
+  shortName: 'Bobine 3000 sp.',
   category: 'load',
-  specs: '3600 Wdg. • max. 0,2 A • 150 Ω • 0,5 H • PHYWE 06516.00',
+  specs: '3000 Wdg. • max. 0,2 A • 150 Ω • 0,5 H • PHYWE 06516.00',
   footprint: { width: 0.13, depth: 0.1 },
   defaultPosition: [0.04, 0, 0.24],
   terminals: [
     {
       id: 'L1',
-      label: 'Bobine 3600 sp. — Borne L1',
+      label: 'Bobine 3000 sp. — Borne L1',
       shortLabel: 'L1',
       color: '#4b5563',
       socketColor: '#64748b',
@@ -27,7 +27,7 @@ export const BOBINE_3600_SPEC = {
     },
     {
       id: 'L2',
-      label: 'Bobine 3600 sp. — Borne L2',
+      label: 'Bobine 3000 sp. — Borne L2',
       shortLabel: 'L2',
       color: '#4b5563',
       socketColor: '#64748b',
@@ -78,7 +78,7 @@ function createPhywe3600FaceTexture() {
   // Bottom electrical ratings matching photo verbatim
   ctx.fillStyle = '#141618';
   ctx.font = 'bold 44px sans-serif';
-  ctx.fillText('3600 Wdg.', 256, 286);
+  ctx.fillText('3000 Wdg.', 256, 286);
 
   ctx.font = '600 26px sans-serif';
   ctx.fillText('max. 0.2A   150 Ω   0.5 H', 256, 326);
@@ -117,7 +117,7 @@ export default function BobinePhywe3600({
       {/* Main grey molded PHYWE casing sitting at y = 0 */}
       <mesh position={[0, 0.047, 0]}>
         <boxGeometry args={[0.126, 0.094, 0.092]} />
-        <meshStandardMaterial color="#8c9195" roughness={0.48} metalness={0.08} />
+        <meshLambertMaterial color="#8c9195" />
       </mesh>
 
       {/* Top & bottom ventilation slots (dark recessed strips) */}
@@ -141,7 +141,7 @@ export default function BobinePhywe3600({
           {/* Protruding grey square core collar */}
           <mesh position={[side * 0.003, 0, 0]}>
             <boxGeometry args={[0.008, 0.048, 0.048]} />
-            <meshStandardMaterial color="#7e8488" roughness={0.46} metalness={0.08} />
+            <meshLambertMaterial color="#7e8488" />
           </mesh>
           {/* Dark central hollow square aperture for laminated U-core */}
           <mesh position={[side * 0.0075, 0, 0]}>
@@ -154,10 +154,9 @@ export default function BobinePhywe3600({
       {/* Front printed PHYWE 06516.00 faceplate */}
       <mesh position={[0, 0.047, 0.0465]}>
         <planeGeometry args={[0.122, 0.09]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={faceTex || undefined}
           color={faceTex ? '#ffffff' : '#8e9397'}
-          roughness={0.45}
         />
       </mesh>
 
@@ -165,7 +164,7 @@ export default function BobinePhywe3600({
       <group position={[0, 0.047, 0.048]} rotation={[Math.PI / 2, 0, 0]}>
         <mesh>
           <cylinderGeometry args={[0.0085, 0.0095, 0.008, 14]} />
-          <meshStandardMaterial color="#71767a" roughness={0.42} />
+          <meshLambertMaterial color="#71767a" />
         </mesh>
         <mesh position={[0, 0.0045, 0]}>
           <cylinderGeometry args={[0.005, 0.005, 0.002, 12]} />

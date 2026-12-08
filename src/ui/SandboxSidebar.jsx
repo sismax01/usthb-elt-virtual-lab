@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Boxes, Cable, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { Boxes, Cable, Plus, Sparkles, Trash2, X, ExternalLink, Github } from 'lucide-react';
 import {
   INSTRUMENT_LIST,
   formatTerminalName,

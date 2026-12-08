@@ -316,44 +316,44 @@ export default function WattmeterGanzHEWa({
       {/* Main lower dark-grey chassis housing (base sits at y = 0) */}
       <mesh position={[0, 0.029, 0]}>
         <boxGeometry args={[0.212, 0.058, 0.252]} />
-        <meshStandardMaterial color="#7b8085" roughness={0.55} metalness={0.08} />
+        <meshLambertMaterial color="#7b8085" />
       </mesh>
 
       {/* Rear recessed brushed-silver terminal & selector panel */}
       <mesh position={[0, 0.0585, -0.086]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.198, 0.072]} />
-        <meshStandardMaterial map={topPanelTex} roughness={0.42} metalness={0.12} />
+        <meshLambertMaterial map={topPanelTex} />
       </mesh>
 
       {/* Rear dark bezel rim around terminal panel */}
       <mesh position={[0, 0.06, -0.123]}>
         <boxGeometry args={[0.212, 0.006, 0.006]} />
-        <meshStandardMaterial color="#666b70" roughness={0.55} />
+        <meshLambertMaterial color="#666b70" />
       </mesh>
 
       {/* Raised front light-grey meter cover (GANZ signature housing) */}
       <mesh position={[0, 0.065, 0.041]}>
         <boxGeometry args={[0.214, 0.016, 0.172]} />
-        <meshStandardMaterial color="#aeb2b5" roughness={0.46} metalness={0.04} />
+        <meshLambertMaterial color="#aeb2b5" />
       </mesh>
 
       {/* Meter window recessed bevel frame */}
       <mesh position={[0, 0.0732, 0.014]}>
         <boxGeometry args={[0.184, 0.003, 0.114]} />
-        <meshStandardMaterial color="#8d9296" roughness={0.48} />
+        <meshLambertMaterial color="#8d9296" />
       </mesh>
 
       {/* Analog dial face */}
       <mesh position={[0, 0.075, 0.014]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.176, 0.106]} />
-        <meshStandardMaterial map={dialTex} roughness={0.34} />
+        <meshLambertMaterial map={dialTex} />
       </mesh>
 
       {/* Animated fine reddish-brown pointer needle */}
       <group ref={needleRef} position={[0, 0.0772, 0.072]} rotation={[0, 0.68, 0]}>
         <mesh position={[0, 0, -0.046]}>
           <boxGeometry args={[0.0014, 0.001, 0.092]} />
-          <meshStandardMaterial color="#9e2a22" roughness={0.32} />
+          <meshLambertMaterial color="#9e2a22" />
         </mesh>
         <mesh position={[0, 0.0006, 0]}>
           <cylinderGeometry args={[0.004, 0.004, 0.0024, 12]} />
@@ -364,18 +364,18 @@ export default function WattmeterGanzHEWa({
       {/* Lightweight protective acrylic glass window */}
       <mesh position={[0, 0.079, 0.014]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.178, 0.108]} />
-        <meshStandardMaterial color="#ffffff" transparent opacity={0.13} roughness={0.12} />
+        <meshLambertMaterial color="#ffffff" transparent opacity={0.13} />
       </mesh>
 
       {/* Bottom-center slotted zero-adjust screw */}
       <group position={[0, 0.074, 0.108]}>
         <mesh>
           <cylinderGeometry args={[0.0072, 0.0072, 0.003, 14]} />
-          <meshStandardMaterial color="#c6cacd" roughness={0.38} metalness={0.18} />
+          <meshLambertMaterial color="#c6cacd" />
         </mesh>
         <mesh position={[0, 0.0018, 0]}>
           <boxGeometry args={[0.011, 0.001, 0.0016]} />
-          <meshStandardMaterial color="#52575c" roughness={0.5} />
+          <meshLambertMaterial color="#52575c" />
         </mesh>
       </group>
 
@@ -387,7 +387,7 @@ export default function WattmeterGanzHEWa({
         </mesh>
         <mesh position={[0, 0.0126, 0]}>
           <cylinderGeometry args={[0.012, 0.012, 0.0024, 14]} />
-          <meshStandardMaterial color="#9ca3af" roughness={0.38} />
+          <meshLambertMaterial color="#9ca3af" />
         </mesh>
         <mesh position={[0, 0.001, -0.013]}>
           <boxGeometry args={[0.0055, 0.018, 0.014]} />
@@ -403,7 +403,7 @@ export default function WattmeterGanzHEWa({
         </mesh>
         <mesh position={[0, 0.0126, 0]}>
           <cylinderGeometry args={[0.012, 0.012, 0.0024, 14]} />
-          <meshStandardMaterial color="#9ca3af" roughness={0.38} />
+          <meshLambertMaterial color="#9ca3af" />
         </mesh>
         <mesh position={[0, 0.001, -0.013]}>
           <boxGeometry args={[0.0055, 0.018, 0.014]} />

@@ -201,7 +201,7 @@ export default function ControlSidebar({
                 type="button"
                 onClick={() => onChangeSourceVoltage(v)}
                 className={`flex-1 py-0.5 rounded text-[10px] font-mono font-semibold border transition ${
-                  sourceVoltage === v
+                  Math.abs(sourceVoltage - v) < 1e-3
                     ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
                     : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
                 }`}
@@ -319,7 +319,7 @@ export default function ControlSidebar({
                             style={{ backgroundColor: step.color }}
                           />
                           <span className="text-[10px] font-mono text-slate-400 shrink-0">{idx + 1}.</span>
-                          <span className="flex-1 truncate font-medium">{step.label}</span>
+                          <span className="flex-1 truncate font-medium" title={step.label}>{step.label}</span>
                           {step.done ? (
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                           ) : (
@@ -515,7 +515,7 @@ export default function ControlSidebar({
                     <span className="font-mono font-bold text-sky-300">
                       {u10 > 1
                         ? ((simulation.meterReadings['voltmeter#2']?.value || 0) / u10).toFixed(4)
-                        : '0.1091'}
+                        : '—'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-xs">

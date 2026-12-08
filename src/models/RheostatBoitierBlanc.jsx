@@ -156,31 +156,31 @@ export default function RheostatBoitierBlanc({
       {/* Inner dark wound resistive cylinder core visible through white louvers */}
       <mesh position={[0, 0.068, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.044, 0.044, 0.336, 16]} />
-        <meshStandardMaterial color="#3f3f46" roughness={0.68} metalness={0.35} />
+        <meshLambertMaterial color="#3f3f46" />
       </mesh>
 
       {/* Bottom white folded base tray sitting at y = 0 */}
       <mesh position={[0, 0.004, 0]}>
         <boxGeometry args={[0.126, 0.008, 0.36]} />
-        <meshStandardMaterial color="#e2e5e9" roughness={0.42} metalness={0.28} />
+        <meshLambertMaterial color="#e2e5e9" />
       </mesh>
 
       {/* Left & right solid white corner rails (top & bottom edges) */}
       <mesh position={[-0.06, 0.068, 0.168]}>
         <boxGeometry args={[0.006, 0.132, 0.024]} />
-        <meshStandardMaterial color="#e5e7eb" roughness={0.38} metalness={0.25} />
+        <meshLambertMaterial color="#e5e7eb" />
       </mesh>
       <mesh position={[0.06, 0.068, 0.168]}>
         <boxGeometry args={[0.006, 0.132, 0.024]} />
-        <meshStandardMaterial color="#e5e7eb" roughness={0.38} metalness={0.25} />
+        <meshLambertMaterial color="#e5e7eb" />
       </mesh>
       <mesh position={[-0.06, 0.068, -0.168]}>
         <boxGeometry args={[0.006, 0.132, 0.024]} />
-        <meshStandardMaterial color="#e5e7eb" roughness={0.38} metalness={0.25} />
+        <meshLambertMaterial color="#e5e7eb" />
       </mesh>
       <mesh position={[0.06, 0.068, -0.168]}>
         <boxGeometry args={[0.006, 0.132, 0.024]} />
-        <meshStandardMaterial color="#e5e7eb" roughness={0.38} metalness={0.25} />
+        <meshLambertMaterial color="#e5e7eb" />
       </mesh>
 
       {/* Side & top white ventilation louver ribs */}
@@ -189,22 +189,22 @@ export default function RheostatBoitierBlanc({
           {/* Left vertical louver */}
           <mesh position={[-0.06, 0.068, 0]}>
             <boxGeometry args={[0.006, 0.126, 0.011]} />
-            <meshStandardMaterial color="#e5e7eb" roughness={0.38} metalness={0.22} />
+            <meshLambertMaterial color="#e5e7eb" />
           </mesh>
           {/* Right vertical louver */}
           <mesh position={[0.06, 0.068, 0]}>
             <boxGeometry args={[0.006, 0.126, 0.011]} />
-            <meshStandardMaterial color="#e5e7eb" roughness={0.38} metalness={0.22} />
+            <meshLambertMaterial color="#e5e7eb" />
           </mesh>
           {/* Top-left louver */}
           <mesh position={[-0.036, 0.132, 0]}>
             <boxGeometry args={[0.052, 0.006, 0.011]} />
-            <meshStandardMaterial color="#e5e7eb" roughness={0.38} metalness={0.22} />
+            <meshLambertMaterial color="#e5e7eb" />
           </mesh>
           {/* Top-right louver */}
           <mesh position={[0.036, 0.132, 0]}>
             <boxGeometry args={[0.052, 0.006, 0.011]} />
-            <meshStandardMaterial color="#e5e7eb" roughness={0.38} metalness={0.22} />
+            <meshLambertMaterial color="#e5e7eb" />
           </mesh>
         </group>
       ))}
@@ -212,20 +212,18 @@ export default function RheostatBoitierBlanc({
       {/* Front & rear solid white top header plates flanking the central slot */}
       <mesh position={[0, 0.133, 0.145]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.124, 0.068]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={topMarkTex || undefined}
           color={topMarkTex ? '#ffffff' : '#e5e7eb'}
-          roughness={0.42}
-          metalness={0.18}
         />
       </mesh>
       <mesh position={[-0.036, 0.132, -0.164]}>
         <boxGeometry args={[0.054, 0.006, 0.032]} />
-        <meshStandardMaterial color="#e5e7eb" roughness={0.38} metalness={0.22} />
+        <meshLambertMaterial color="#e5e7eb" />
       </mesh>
       <mesh position={[0.036, 0.132, -0.164]}>
         <boxGeometry args={[0.054, 0.006, 0.032]} />
-        <meshStandardMaterial color="#e5e7eb" roughness={0.38} metalness={0.22} />
+        <meshLambertMaterial color="#e5e7eb" />
       </mesh>
 
       {/* Four stainless steel top mounting screws */}
@@ -291,11 +289,9 @@ export default function RheostatBoitierBlanc({
       {/* Textured front face */}
       <mesh position={[0, 0.068, 0.1765]}>
         <planeGeometry args={[0.114, 0.122]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={frontTex || undefined}
           color={frontTex ? '#ffffff' : '#25282c'}
-          roughness={0.5}
-          metalness={0.25}
         />
       </mesh>
 

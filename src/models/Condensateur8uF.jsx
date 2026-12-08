@@ -147,34 +147,28 @@ export default function Condensateur8uF({
       {/* Top plate */}
       <mesh position={[0, 0.052, 0]}>
         <boxGeometry args={[0.2, 0.006, 0.15]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           color="#4b3621"
           transparent
           opacity={0.74}
-          roughness={0.18}
-          metalness={0.08}
         />
       </mesh>
       {/* Left downward bent leg sitting on y = 0 */}
       <mesh position={[-0.097, 0.026, 0]}>
         <boxGeometry args={[0.006, 0.052, 0.15]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           color="#3f2d1b"
           transparent
           opacity={0.82}
-          roughness={0.2}
-          metalness={0.08}
         />
       </mesh>
       {/* Right downward bent leg sitting on y = 0 */}
       <mesh position={[0.097, 0.026, 0]}>
         <boxGeometry args={[0.006, 0.052, 0.15]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           color="#3f2d1b"
           transparent
           opacity={0.82}
-          roughness={0.2}
-          metalness={0.08}
         />
       </mesh>
 
@@ -196,20 +190,18 @@ export default function Condensateur8uF({
       {/* White rectangular "8 µF" label on top */}
       <mesh position={[-0.014, 0.0556, -0.012]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.078, 0.03]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={valueTex || undefined}
           color={valueTex ? '#ffffff' : '#f1f5f9'}
-          roughness={0.45}
         />
       </mesh>
 
       {/* Small square white/red symbol sticker between the two red banana terminals */}
       <mesh position={[-0.016, 0.0556, 0.042]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.026, 0.024]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={symbolTex || undefined}
           color={symbolTex ? '#ffffff' : '#f8fafc'}
-          roughness={0.45}
         />
       </mesh>
 

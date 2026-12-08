@@ -181,21 +181,17 @@ export default function BobineNoyauFer({
       {/* Bulky amber-orange Kapton-taped copper coil winding wrapped around the iron core */}
       <mesh position={[0, 0.064, 0]}>
         <boxGeometry args={[0.144, 0.078, 0.148]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={tapeTex || undefined}
           color={tapeTex ? '#ffffff' : '#b86b1b'}
-          roughness={0.28}
-          metalness={0.08}
         />
       </mesh>
       {/* Slightly wider rounded outer tape bulge for realistic wrapped profile */}
       <mesh position={[0, 0.064, 0]}>
         <boxGeometry args={[0.15, 0.064, 0.14]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={tapeTex || undefined}
           color={tapeTex ? '#ffffff' : '#c0711d'}
-          roughness={0.26}
-          metalness={0.08}
         />
       </mesh>
 

@@ -131,6 +131,11 @@ export default function MeterZoomHUD({
             <span>Calibre optimal (20 % – 100 % de l&apos;échelle).</span>
           </div>
         )}
+        {status === 'idle' && (
+          <div className="flex items-center gap-2 rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-300 font-medium">
+            <span>Hors tension / 0 V — mettez sous tension pour lire la déviation.</span>
+          </div>
+        )}
       </div>
     </div>
   );

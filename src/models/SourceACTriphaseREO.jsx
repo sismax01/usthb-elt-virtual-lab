@@ -347,35 +347,35 @@ export default function SourceACTriphaseREO({
       {/* Main light-grey metal enclosure body (y: 0.008 -> 0.224) */}
       <mesh position={[0, 0.116, -0.004]}>
         <boxGeometry args={[0.376, 0.216, 0.252]} />
-        <meshStandardMaterial color="#d4d8dc" roughness={0.55} metalness={0.18} />
+        <meshLambertMaterial color="#d4d8dc" />
       </mesh>
 
       {/* Molded blue-grey front bezel frame (top, bottom, left, right) */}
       <mesh position={[0, 0.220, 0.128]}>
         <boxGeometry args={[0.382, 0.014, 0.022]} />
-        <meshStandardMaterial color="#6e7780" roughness={0.48} metalness={0.1} />
+        <meshLambertMaterial color="#6e7780" />
       </mesh>
       <mesh position={[0, 0.012, 0.128]}>
         <boxGeometry args={[0.382, 0.014, 0.022]} />
-        <meshStandardMaterial color="#6e7780" roughness={0.48} metalness={0.1} />
+        <meshLambertMaterial color="#6e7780" />
       </mesh>
       <mesh position={[-0.183, 0.116, 0.128]}>
         <boxGeometry args={[0.016, 0.222, 0.022]} />
-        <meshStandardMaterial color="#6e7780" roughness={0.48} metalness={0.1} />
+        <meshLambertMaterial color="#6e7780" />
       </mesh>
       <mesh position={[0.183, 0.116, 0.128]}>
         <boxGeometry args={[0.016, 0.222, 0.022]} />
-        <meshStandardMaterial color="#6e7780" roughness={0.48} metalness={0.1} />
+        <meshLambertMaterial color="#6e7780" />
       </mesh>
 
       {/* Brushed aluminum front faceplate */}
       <mesh position={[0, 0.116, 0.128]}>
         <boxGeometry args={[0.352, 0.198, 0.004]} />
-        <meshStandardMaterial color="#cfd4d8" roughness={0.38} metalness={0.35} />
+        <meshLambertMaterial color="#cfd4d8" />
       </mesh>
       <mesh position={[0, 0.116, 0.1305]}>
         <planeGeometry args={[0.350, 0.196]} />
-        <meshStandardMaterial map={panelTex || undefined} roughness={0.42} metalness={0.22} />
+        <meshLambertMaterial map={panelTex || undefined} />
       </mesh>
 
       {/* 4 corner mounting screws */}
@@ -394,7 +394,7 @@ export default function SourceACTriphaseREO({
         </mesh>
         <mesh position={[0, 0, 0.0045]}>
           <planeGeometry args={[0.074, 0.040]} />
-          <meshStandardMaterial map={voltMeterTex || undefined} roughness={0.35} />
+          <meshLambertMaterial map={voltMeterTex || undefined} />
         </mesh>
       </group>
 
@@ -406,7 +406,7 @@ export default function SourceACTriphaseREO({
         </mesh>
         <mesh position={[0, 0, 0.0045]}>
           <planeGeometry args={[0.056, 0.032]} />
-          <meshStandardMaterial map={ampMeterTex || undefined} roughness={0.35} />
+          <meshLambertMaterial map={ampMeterTex || undefined} />
         </mesh>
       </group>
 
@@ -425,12 +425,12 @@ export default function SourceACTriphaseREO({
         {/* Light grey center cap */}
         <mesh position={[0, 0, 0.0365]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.011, 0.011, 0.002, 16]} />
-          <meshStandardMaterial color="#c8cdd2" roughness={0.4} />
+          <meshLambertMaterial color="#c8cdd2" />
         </mesh>
         {/* White pointer bar on skirt */}
         <mesh position={[-0.014, -0.018, 0.016]} rotation={[0, 0, -0.65]}>
           <boxGeometry args={[0.003, 0.012, 0.003]} />
-          <meshStandardMaterial color="#f8fafc" roughness={0.35} />
+          <meshLambertMaterial color="#f8fafc" />
         </mesh>
       </group>
 
@@ -453,7 +453,7 @@ export default function SourceACTriphaseREO({
         </mesh>
         <mesh position={[0.008, -0.007, 0.0285]} rotation={[0, 0, -0.35]}>
           <boxGeometry args={[0.022, 0.006, 0.002]} />
-          <meshStandardMaterial color="#d1d5db" roughness={0.45} />
+          <meshLambertMaterial color="#d1d5db" />
         </mesh>
       </group>
 
@@ -466,7 +466,7 @@ export default function SourceACTriphaseREO({
           </mesh>
           <mesh position={[0, 0, 0.005]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.006, 0.0065, 0.004, 12]} />
-            <meshStandardMaterial color="#272a2f" roughness={0.38} />
+            <meshLambertMaterial color="#272a2f" />
           </mesh>
         </group>
       ))}

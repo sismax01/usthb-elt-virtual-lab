@@ -46,35 +46,35 @@ export default function VariacLanglois({
       {/* Graduated 0-250V silver dial plate */}
       <mesh position={[0, 0.181, -0.01]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.088, 28]} />
-        <meshStandardMaterial map={dialTex} roughness={0.4} metalness={0.2} />
+        <meshLambertMaterial map={dialTex} />
       </mesh>
 
       {/* Interactive fluted beige/taupe rotary Variac knob */}
       <group ref={knobRef} position={[0, 0.186, -0.01]}>
         <mesh position={[0, 0.004, 0]}>
           <cylinderGeometry args={[0.056, 0.058, 0.008, 24]} />
-          <meshStandardMaterial color="#d2ccc0" roughness={0.45} />
+          <meshLambertMaterial color="#d2ccc0" />
         </mesh>
         <mesh position={[0, 0.024, 0]}>
           <cylinderGeometry args={[0.047, 0.049, 0.036, 20]} />
-          <meshStandardMaterial color="#c4beae" roughness={0.5} />
+          <meshLambertMaterial color="#c4beae" />
         </mesh>
         <mesh position={[0, 0.009, 0.05]} rotation={[-Math.PI / 2, 0, 0]}>
           <coneGeometry args={[0.006, 0.012, 3]} />
-          <meshStandardMaterial color="#dc2626" roughness={0.3} />
+          <meshLambertMaterial color="#dc2626" />
         </mesh>
       </group>
 
       {/* Front extruded terminal & switch junction box */}
       <mesh position={[0, 0.082, 0.098]}>
         <boxGeometry args={[0.108, 0.132, 0.072]} />
-        <meshStandardMaterial color="#353734" roughness={0.5} metalness={0.32} />
+        <meshLambertMaterial color="#353734" />
       </mesh>
 
       {/* Yellow Langlois ALT5A specification nameplate */}
       <mesh position={[0, 0.128, 0.135]}>
         <planeGeometry args={[0.096, 0.032]} />
-        <meshStandardMaterial map={plaqueTex} roughness={0.35} />
+        <meshLambertMaterial map={plaqueTex} />
       </mesh>
 
       {/* Illuminated red rocker power switch */}
@@ -98,11 +98,10 @@ export default function VariacLanglois({
         </mesh>
         <mesh position={[0, 0, 0.007]} rotation={[0, powerOn ? -0.22 : 0.22, 0]}>
           <boxGeometry args={[0.032, 0.022, 0.012]} />
-          <meshStandardMaterial
+          <meshLambertMaterial
             color="#dc2626"
             emissive={powerOn ? '#ef4444' : '#000000'}
             emissiveIntensity={powerOn ? 1.0 : 0}
-            roughness={0.28}
           />
         </mesh>
       </group>
@@ -110,7 +109,7 @@ export default function VariacLanglois({
       {/* Side yellow fuse/earth cap */}
       <mesh position={[0.068, 0.044, 0.095]} rotation={[0, 0, Math.PI / 2]}>
         <cylinderGeometry args={[0.0085, 0.0095, 0.032, 12]} />
-        <meshStandardMaterial color="#eab308" roughness={0.35} />
+        <meshLambertMaterial color="#eab308" />
       </mesh>
 
       {/* Front 4mm Banana Terminals: Ph & N */}

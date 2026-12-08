@@ -56,7 +56,7 @@ function nearestFreeCell(c0, r0, blocked) {
  */
 function routeFlatTabletopAStar(startX, startZ, endX, endZ, obstacles) {
   const blocked = new Uint8Array(COLS * ROWS);
-  const pad = 0.022;
+  const pad = 0.028;
 
   for (const obs of obstacles) {
     const c1 = toCol(obs.minX - pad);
@@ -236,12 +236,21 @@ function buildCleanTabletopCurve(
   const laneShift = ((cableIndex % 7) - 3) * 0.0055;
 
   const rawPts = [start, exitA];
+  const aIsTop = Math.abs(fromNormal[1]) > 0.5;
+  const bIsTop = Math.abs(toNormal[1]) > 0.5;
   corners.forEach(([cx, cz], i) => {
-    const isEnd = i === 0 || i === corners.length - 1;
-    const factor = isEnd ? 0.55 : 1.0;
-    const ox = laneShift * factor;
-    const oz = laneShift * factor;
-    rawPts.push(new THREE.Vector3(cx + ox, benchY, cz + oz));
+    const isFirst = i === 0;
+    const isLast = i === corners.length - 1;
+    const factor = isFirst || isLast ? 0.55 : 1.0;
+    const px = cx + laneShift * factor;
+    const pz = cz + laneShift * factor;
+    if (isFirst && aIsTop && exitA.y > benchY + 0.025) {
+      rawPts.push(new THREE.Vector3(px, exitA.y, pz));
+    }
+    rawPts.push(new THREE.Vector3(px, benchY, pz));
+    if (isLast && bIsTop && exitB.y > benchY + 0.025) {
+      rawPts.push(new THREE.Vector3(px, exitB.y, pz));
+    }
   });
   rawPts.push(exitB, end);
 
@@ -322,10 +331,10 @@ export default function BananaCable({
       fromNormal,
       toNormal
     );
-    const radius = isCulprit ? 0.0072 : isLit ? 0.0066 : 0.0048;
-    const geo = new THREE.TubeGeometry(curve, 56, radius, 12, false);
+    const radius = isCulprit ? 0.0072 : 0.0050;
+    const geo = new THREE.TubeGeometry(curve, 36, radius, 8, false);
     return { geometry: geo, midPoint: mp };
-  }, [fromPos, toPos, fromNormal, toNormal, index, fromStack, toStack, obstacles, isLit, isCulprit]);
+  }, [fromPos, toPos, fromNormal, toNormal, index, fromStack, toStack, obstacles, isCulprit]);
 
   useEffect(() => {
     return () => {
@@ -388,13 +397,12 @@ export default function BananaCable({
           document.body.style.cursor = 'auto';
         }}
       >
-        <meshStandardMaterial
+        <meshLambertMaterial
           color={wireColor}
           emissive={wireEmissive}
           emissiveIntensity={wireEmissiveIntensity}
           transparent={dimmed && !isLit}
           opacity={dimmed && !isLit ? 0.28 : 1}
-          roughness={0.38}
         />
       </mesh>
 
@@ -428,13 +436,12 @@ export default function BananaCable({
       ].map(({ pos, rot }, idx) => (
         <mesh key={idx} position={pos} rotation={rot} raycast={NO_RAYCAST}>
           <cylinderGeometry args={[0.007, 0.0084, 0.024, 12]} />
-          <meshStandardMaterial
+          <meshLambertMaterial
             color={wireColor}
             emissive={isCulprit ? '#ef4444' : isLit ? color : '#000000'}
             emissiveIntensity={isCulprit ? 0.85 : isLit ? 0.5 : 0}
             transparent={dimmed && !isLit}
             opacity={dimmed && !isLit ? 0.35 : 1}
-            roughness={0.35}
           />
         </mesh>
       ))}

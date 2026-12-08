@@ -697,7 +697,7 @@ export const MONTAGES_BY_ID = {
     targetVoltage: 0.25,
     maxVoltage: 5,
     voltagePresets: [0, 0.05, 0.25, 0.5, 1],
-    meterRanges: { voltmeter: 30, ammeter: 3 },
+    meterRanges: { voltmeter: 30, ammeter: 10 },
     formulaSet: 'tx_dc',
     getInstruments() {
       return ['alim_dc_variable', 'ammeter', 'voltmeter', 'transformateur_mono'];
@@ -712,7 +712,7 @@ export const MONTAGES_BY_ID = {
     },
     getMaterialList() {
       return [
-        'Alimentation Continue Variable (DC 0–20 V)',
+        'Alimentation Continue Variable (DC 0–5 V précision)',
         'Ampèremètre MCP MS301 (courant continu faible I ≈ 10 % In)',
         'Voltmètre GANZ PDV (Montage AVAL aux bornes de l’enroulement)',
         'Transformateur Monophasé (Primaire P1–P2 ou Secondaire S1–S2)',

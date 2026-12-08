@@ -358,7 +358,7 @@ export default function OscilloscopeLab({
       {/* Main light-grey metal enclosure */}
       <mesh position={[0, 0.086, 0]}>
         <boxGeometry args={[0.32, 0.156, 0.26]} />
-        <meshStandardMaterial color="#cbd2d9" roughness={0.48} metalness={0.18} />
+        <meshLambertMaterial color="#cbd2d9" />
       </mesh>
 
       {/* Dark charcoal front bezel frame */}
@@ -370,7 +370,7 @@ export default function OscilloscopeLab({
       {/* Recessed light-grey front faceplate */}
       <mesh position={[0, 0.086, 0.1342]}>
         <planeGeometry args={[0.308, 0.146]} />
-        <meshStandardMaterial color="#dde1e6" roughness={0.45} metalness={0.08} />
+        <meshLambertMaterial color="#dde1e6" />
       </mesh>
 
       {/* Left dark CRT hood/bezel */}
@@ -382,12 +382,11 @@ export default function OscilloscopeLab({
       {/* Crisp phosphor-green CRT screen displaying X-Y B(H) hysteresis loop */}
       <mesh position={[-0.082, 0.096, 0.1415]}>
         <planeGeometry args={[0.118, 0.095]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={crtTex}
           emissive="#14532d"
           emissiveMap={crtTex}
           emissiveIntensity={hysteresisActive ? 0.65 : 0.18}
-          roughness={0.22}
         />
       </mesh>
 
@@ -395,15 +394,14 @@ export default function OscilloscopeLab({
       <group position={[-0.122, 0.028, 0.137]}>
         <mesh>
           <boxGeometry args={[0.016, 0.012, 0.01]} />
-          <meshStandardMaterial color="#b91c1c" roughness={0.4} />
+          <meshLambertMaterial color="#b91c1c" />
         </mesh>
         <mesh position={[0.022, 0, 0.002]}>
           <sphereGeometry args={[0.0038, 12, 12]} />
-          <meshStandardMaterial
+          <meshLambertMaterial
             color="#22c55e"
             emissive="#22c55e"
             emissiveIntensity={1.2}
-            roughness={0.2}
           />
         </mesh>
       </group>
@@ -412,14 +410,14 @@ export default function OscilloscopeLab({
       {[-0.072, -0.044].map((xPos, idx) => (
         <mesh key={idx} position={[xPos, 0.028, 0.14]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.0065, 0.007, 0.012, 12]} />
-          <meshStandardMaterial color="#334155" roughness={0.45} />
+          <meshLambertMaterial color="#334155" />
         </mesh>
       ))}
 
       {/* Right control panel silkscreen */}
       <mesh position={[0.072, 0.086, 0.1346]}>
         <planeGeometry args={[0.156, 0.14]} />
-        <meshStandardMaterial map={panelTex} roughness={0.42} />
+        <meshLambertMaterial map={panelTex} />
       </mesh>
 
       {/* CH1 (X) Volts/Div rotary knob */}
@@ -430,7 +428,7 @@ export default function OscilloscopeLab({
         </mesh>
         <mesh position={[0, 0.009, 0]}>
           <cylinderGeometry args={[0.0065, 0.007, 0.005, 14]} />
-          <meshStandardMaterial color="#ca8a04" roughness={0.38} />
+          <meshLambertMaterial color="#ca8a04" />
         </mesh>
       </group>
 
@@ -442,7 +440,7 @@ export default function OscilloscopeLab({
         </mesh>
         <mesh position={[0, 0.009, 0]}>
           <cylinderGeometry args={[0.0065, 0.007, 0.005, 14]} />
-          <meshStandardMaterial color="#2563eb" roughness={0.38} />
+          <meshLambertMaterial color="#2563eb" />
         </mesh>
       </group>
 
@@ -454,11 +452,11 @@ export default function OscilloscopeLab({
         </mesh>
         <mesh position={[0, 0.0096, 0]}>
           <cylinderGeometry args={[0.011, 0.011, 0.003, 14]} />
-          <meshStandardMaterial color="#94a3b8" roughness={0.35} />
+          <meshLambertMaterial color="#94a3b8" />
         </mesh>
         <mesh position={[0, 0.0115, -0.006]}>
           <boxGeometry args={[0.0025, 0.002, 0.009]} />
-          <meshStandardMaterial color="#f8fafc" />
+          <meshLambertMaterial color="#f8fafc" />
         </mesh>
       </group>
 
@@ -466,15 +464,15 @@ export default function OscilloscopeLab({
       <group position={[0, 0.172, -0.01]}>
         <mesh position={[0, 0.01, 0]}>
           <boxGeometry args={[0.19, 0.009, 0.016]} />
-          <meshStandardMaterial color="#334155" roughness={0.45} metalness={0.25} />
+          <meshLambertMaterial color="#334155" />
         </mesh>
         <mesh position={[-0.09, -0.002, 0]}>
           <boxGeometry args={[0.01, 0.022, 0.016]} />
-          <meshStandardMaterial color="#475569" roughness={0.4} metalness={0.35} />
+          <meshLambertMaterial color="#475569" />
         </mesh>
         <mesh position={[0.09, -0.002, 0]}>
           <boxGeometry args={[0.01, 0.022, 0.016]} />
-          <meshStandardMaterial color="#475569" roughness={0.4} metalness={0.35} />
+          <meshLambertMaterial color="#475569" />
         </mesh>
       </group>
 

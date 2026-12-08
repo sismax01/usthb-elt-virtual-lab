@@ -154,16 +154,15 @@ export default function BobinePhywe1200({
       {/* Main grey molded PHYWE 1200-turn cube casing sitting at y = 0 */}
       <mesh position={[0, 0.048, 0]}>
         <boxGeometry args={[0.086, 0.096, 0.096]} />
-        <meshStandardMaterial color="#8a9095" roughness={0.48} metalness={0.08} />
+        <meshLambertMaterial color="#8a9095" />
       </mesh>
 
       {/* Top yellow electrical warning sticker */}
       <mesh position={[0, 0.0965, -0.008]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.036, 0.036]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={warningTex || undefined}
           color={warningTex ? '#ffffff' : '#facc15'}
-          roughness={0.42}
         />
       </mesh>
 
@@ -178,7 +177,7 @@ export default function BobinePhywe1200({
           {/* Protruding grey square bobbin collar */}
           <mesh position={[side * 0.003, 0, 0]}>
             <boxGeometry args={[0.009, 0.052, 0.052]} />
-            <meshStandardMaterial color="#7d8388" roughness={0.46} metalness={0.08} />
+            <meshLambertMaterial color="#7d8388" />
           </mesh>
           {/* Deep dark hollow square core tunnel */}
           <mesh position={[side * 0.008, 0, 0]}>
@@ -191,10 +190,9 @@ export default function BobinePhywe1200({
       {/* Front printed PHYWE 06515.00 faceplate */}
       <mesh position={[0, 0.048, 0.0485]}>
         <planeGeometry args={[0.082, 0.092]} />
-        <meshStandardMaterial
+        <meshLambertMaterial
           map={faceTex || undefined}
           color={faceTex ? '#ffffff' : '#8b9196'}
-          roughness={0.46}
         />
       </mesh>
 

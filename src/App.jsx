@@ -97,7 +97,7 @@ export default function App() {
   // Auto-dismiss verification banner whenever the user edits wires or switches montage/tab
   useEffect(() => {
     setVerificationResult(null);
-  }, [trainerWires, montageId, variant, activeTab]);
+  }, [trainerWires, montageId, variant, activeTab, sourceVoltage]);
 
   const loadMontage = useCallback((nextId, nextVar = null) => {
     const nextM = MONTAGES_BY_ID[nextId] || MONTAGES_BY_ID.tp1_mono_simple;
@@ -360,7 +360,10 @@ export default function App() {
   }, [validation]);
 
   const handleTurnPowerOnFromOverlay = useCallback(() => {
-    if (sourceVoltage <= 0 && montage.targetVoltage > 0) {
+    const ccMaxSafe = montage.maxSafeVoltage ?? 10;
+    if (montage.id === 'tp3_transfo_cc' && sourceVoltage > ccMaxSafe) {
+      setSourceVoltage(montage.targetVoltage);
+    } else if (sourceVoltage <= 0 && montage.targetVoltage > 0) {
       const targetU =
         montage.category === 'elt_transfo_dc'
           ? variant === 'R2'
@@ -370,7 +373,7 @@ export default function App() {
       setSourceVoltage(targetU);
     }
     setPowerOn(true);
-  }, [sourceVoltage, montage.targetVoltage, montage.category, variant]);
+  }, [sourceVoltage, montage.id, montage.maxSafeVoltage, montage.targetVoltage, montage.category, variant]);
 
   const activeCulpritWireIds =
     activeTab === 'trainer' && verificationResult?.status === 'danger'
@@ -433,6 +436,8 @@ export default function App() {
             <VerificationOverlay
               result={verificationResult}
               montage={montage}
+              variant={variant}
+              sourceVoltage={sourceVoltage}
               wires={trainerWires}
               powerOn={powerOn}
               onUnplugWire={handleUnplugWire}

@@ -189,8 +189,8 @@ export default function LabScene({
     <Canvas
       frameloop="demand"
       shadows={false}
-      dpr={[1.25, 2]}
-      gl={{ antialias: true, powerPreference: 'default' }}
+      dpr={[1, 1.5]}
+      gl={{ antialias: true, powerPreference: 'high-performance' }}
       camera={{ position: [0.0, 0.92, 1.08], fov: 40, near: 0.05, far: 18 }}
       className="w-full h-full bg-slate-900"
       onContextMenu={(e) => e.preventDefault()}
@@ -202,11 +202,9 @@ export default function LabScene({
     >
       {/* Crisp 3-point USTHB lab daylight — ZERO shadows + frameloop="demand" keeps PC cool! */}
       <color attach="background" args={['#cbd5e1']} />
-      <ambientLight intensity={0.62} color="#f8fafc" />
-      <hemisphereLight args={['#ffffff', '#a8a29e', 0.45]} />
-      <directionalLight position={[1.5, 2.8, 1.6]} intensity={1.05} color="#ffffff" />
-      <directionalLight position={[-1.6, 1.9, -1.1]} intensity={0.42} color="#e0f2fe" />
-      <directionalLight position={[0.0, 1.2, 2.0]} intensity={0.25} color="#fef3c7" />
+      <ambientLight intensity={0.78} color="#f8fafc" />
+      <hemisphereLight args={['#ffffff', '#b8b2a8', 0.55]} />
+      <directionalLight position={[1.4, 2.8, 1.6]} intensity={0.95} color="#ffffff" />
 
       <CameraRig
         cameraMode={cameraMode}

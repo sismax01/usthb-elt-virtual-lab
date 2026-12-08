@@ -231,8 +231,8 @@ export const INSTRUMENT_CATALOG = {
     footprint: { width: 0.14, depth: 0.12 },
     defaultPosition: [0.36, 0, -0.14],
     terminals: [
-      { id: 'L1', label: 'Bobine 3600sp (L1)', shortLabel: 'L1', color: '#dc2626', socketColor: '#dc2626', localPos: [-0.036, 0.047, 0.05], labelOffset: [-0.01, 0.028, 0] },
-      { id: 'L2', label: 'Bobine 3600sp (L2)', shortLabel: 'L2', color: '#1e293b', socketColor: '#111827', localPos: [0.036, 0.047, 0.05], labelOffset: [0.01, 0.028, 0] },
+      { id: 'L1', label: 'Bobine 3000sp (L1)', shortLabel: 'L1', color: '#dc2626', socketColor: '#dc2626', localPos: [-0.036, 0.047, 0.05], labelOffset: [-0.01, 0.028, 0] },
+      { id: 'L2', label: 'Bobine 3000sp (L2)', shortLabel: 'L2', color: '#1e293b', socketColor: '#111827', localPos: [0.036, 0.047, 0.05], labelOffset: [0.01, 0.028, 0] },
     ],
   },
 
