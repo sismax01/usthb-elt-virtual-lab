@@ -56,7 +56,7 @@ function nearestFreeCell(c0, r0, blocked) {
  */
 function routeFlatTabletopAStar(startX, startZ, endX, endZ, obstacles) {
   const blocked = new Uint8Array(COLS * ROWS);
-  const pad = 0.012;
+  const pad = 0.022;
 
   for (const obs of obstacles) {
     const c1 = toCol(obs.minX - pad);
@@ -207,14 +207,18 @@ function buildCleanTabletopCurve(
   cableIndex = 0,
   fromStack = 0,
   toStack = 0,
-  obstacles = []
+  obstacles = [],
+  fromNormal = [0, 1, 0],
+  toNormal = [0, 1, 0]
 ) {
-  const start = new THREE.Vector3(fromPos[0], fromPos[1] + fromStack * STACK_OFFSET_Y, fromPos[2]);
-  const end = new THREE.Vector3(toPos[0], toPos[1] + toStack * STACK_OFFSET_Y, toPos[2]);
+  const nA = new THREE.Vector3(fromNormal[0], fromNormal[1], fromNormal[2]);
+  const nB = new THREE.Vector3(toNormal[0], toNormal[1], toNormal[2]);
+  const start = new THREE.Vector3(fromPos[0], fromPos[1], fromPos[2]).addScaledVector(nA, fromStack * STACK_OFFSET_Y);
+  const end = new THREE.Vector3(toPos[0], toPos[1], toPos[2]).addScaledVector(nB, toStack * STACK_OFFSET_Y);
   const dist = start.distanceTo(end);
 
-  const exitA = start.clone().add(new THREE.Vector3(0, 0.026, 0));
-  const exitB = end.clone().add(new THREE.Vector3(0, 0.026, 0));
+  const exitA = start.clone().addScaledVector(nA, 0.028);
+  const exitB = end.clone().addScaledVector(nB, 0.028);
 
   // Short jumpers (e.g. Wattmeter I* <-> V*) use a neat compact overhead bridge
   if (dist < 0.14) {
@@ -229,7 +233,7 @@ function buildCleanTabletopCurve(
   // Distinct 10-lane parallel cable separation (8.5mm center-to-center + vertical stagger)
   // so 2-3 wires sharing the same aisle stay clearly visible side-by-side!
   const benchY = 0.013 + (cableIndex % 5) * 0.0038;
-  const laneShift = ((cableIndex % 10) - 4.5) * 0.0085;
+  const laneShift = ((cableIndex % 7) - 3) * 0.0055;
 
   const rawPts = [start, exitA];
   corners.forEach(([cx, cz], i) => {
@@ -289,6 +293,8 @@ export default function BananaCable({
   label = '',
   fromPos,
   toPos,
+  fromNormal = [0, 1, 0],
+  toNormal = [0, 1, 0],
   fromStack = 0,
   toStack = 0,
   obstacles = [],
@@ -312,12 +318,14 @@ export default function BananaCable({
       index,
       fromStack,
       toStack,
-      obstacles
+      obstacles,
+      fromNormal,
+      toNormal
     );
     const radius = isCulprit ? 0.0072 : isLit ? 0.0066 : 0.0048;
     const geo = new THREE.TubeGeometry(curve, 56, radius, 12, false);
     return { geometry: geo, midPoint: mp };
-  }, [fromPos, toPos, index, fromStack, toStack, obstacles, isLit, isCulprit]);
+  }, [fromPos, toPos, fromNormal, toNormal, index, fromStack, toStack, obstacles, isLit, isCulprit]);
 
   useEffect(() => {
     return () => {
@@ -339,8 +347,18 @@ export default function BananaCable({
     if (onUnplug) onUnplug(id);
   };
 
-  const fromBootPos = [fromPos[0], fromPos[1] + 0.015 + fromStack * STACK_OFFSET_Y, fromPos[2]];
-  const toBootPos = [toPos[0], toPos[1] + 0.015 + toStack * STACK_OFFSET_Y, toPos[2]];
+  const fromBootPos = [
+    fromPos[0] + fromNormal[0] * (0.015 + fromStack * STACK_OFFSET_Y),
+    fromPos[1] + fromNormal[1] * (0.015 + fromStack * STACK_OFFSET_Y),
+    fromPos[2] + fromNormal[2] * (0.015 + fromStack * STACK_OFFSET_Y),
+  ];
+  const toBootPos = [
+    toPos[0] + toNormal[0] * (0.015 + toStack * STACK_OFFSET_Y),
+    toPos[1] + toNormal[1] * (0.015 + toStack * STACK_OFFSET_Y),
+    toPos[2] + toNormal[2] * (0.015 + toStack * STACK_OFFSET_Y),
+  ];
+  const fromBootRot = Math.abs(fromNormal[2]) > 0.5 ? [Math.PI / 2, 0, 0] : [0, 0, 0];
+  const toBootRot = Math.abs(toNormal[2]) > 0.5 ? [Math.PI / 2, 0, 0] : [0, 0, 0];
   const wireColor = isCulprit ? '#ef4444' : color;
   const wireEmissive = isCulprit
     ? '#ef4444'
@@ -384,7 +402,6 @@ export default function BananaCable({
         <Html
           position={[midPoint.x, midPoint.y + 0.04, midPoint.z]}
           center
-          distanceFactor={1.45}
           zIndexRange={[15, 0]}
         >
           <div
@@ -405,8 +422,11 @@ export default function BananaCable({
         </Html>
       )}
 
-      {[fromBootPos, toBootPos].map((pos, idx) => (
-        <mesh key={idx} position={pos} raycast={NO_RAYCAST}>
+      {[
+        { pos: fromBootPos, rot: fromBootRot },
+        { pos: toBootPos, rot: toBootRot },
+      ].map(({ pos, rot }, idx) => (
+        <mesh key={idx} position={pos} rotation={rot} raycast={NO_RAYCAST}>
           <cylinderGeometry args={[0.007, 0.0084, 0.024, 12]} />
           <meshStandardMaterial
             color={wireColor}
@@ -516,5 +536,39 @@ export function PreviewCable({
         <meshBasicMaterial color={snapToPos ? '#4ade80' : '#fde047'} />
       </mesh>
     </group>
+  );
+}
+
+/**
+ * Elevated glowing 3D guidance arc shown when hovering a wiring checklist step.
+ */
+export function GuideArc({ fromPos, toPos, color = '#38bdf8' }) {
+  const geometry = useMemo(() => {
+    const start = new THREE.Vector3(fromPos[0], fromPos[1] + 0.012, fromPos[2]);
+    const end = new THREE.Vector3(toPos[0], toPos[1] + 0.012, toPos[2]);
+    const mid = start.clone().lerp(end, 0.5);
+    const dist = start.distanceTo(end);
+    mid.y = Math.max(start.y, end.y) + Math.min(0.26, 0.09 + dist * 0.22);
+    const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+    return new THREE.TubeGeometry(curve, 36, 0.0046, 10, false);
+  }, [fromPos, toPos]);
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+    };
+  }, [geometry]);
+
+  return (
+    <mesh geometry={geometry} raycast={NO_RAYCAST}>
+      <meshStandardMaterial
+        color={color}
+        emissive={color}
+        emissiveIntensity={1.1}
+        transparent
+        opacity={0.78}
+        roughness={0.25}
+      />
+    </mesh>
   );
 }

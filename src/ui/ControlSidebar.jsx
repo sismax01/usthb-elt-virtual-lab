@@ -52,6 +52,10 @@ export default function ControlSidebar({
   onToggleManualCalibre,
   focusedMeterId = null,
   onFocusMeter,
+  hoveredStep = null,
+  onHoverStep,
+  oscMode = 'xy',
+  onChangeOscMode,
   validation,
   simulation,
 }) {
@@ -173,14 +177,19 @@ export default function ControlSidebar({
               {montage.category === 'tp1_tri' || montage.category === 'elt_boucherot' ? 'Tension composée U (3~)' : montage.category === 'elt_transfo_dc' ? 'Tension Alim. DC (=)' : 'Tension Variac U (~)'}
             </span>
             <span className="font-mono text-sm font-bold text-amber-300">
-              {montage.maxVoltage <= 25 && sourceVoltage % 1 !== 0 ? sourceVoltage.toFixed(1) : sourceVoltage.toFixed(0)} V
+              {montage.category === 'elt_transfo_dc'
+                ? sourceVoltage.toFixed(2)
+                : montage.maxVoltage <= 25 && sourceVoltage % 1 !== 0
+                ? sourceVoltage.toFixed(1)
+                : sourceVoltage.toFixed(0)}{' '}
+              V
             </span>
           </div>
           <input
             type="range"
             min={0}
             max={montage.maxVoltage || 250}
-            step={montage.maxVoltage <= 25 ? 0.5 : 1}
+            step={montage.category === 'elt_transfo_dc' ? 0.05 : montage.maxVoltage <= 25 ? 0.2 : 1}
             value={sourceVoltage}
             onChange={(e) => onChangeSourceVoltage(Number(e.target.value))}
             className="w-full accent-amber-400 cursor-pointer"
@@ -217,7 +226,7 @@ export default function ControlSidebar({
               type="range"
               min={10}
               max={100}
-              step={5}
+              step={1}
               value={rheostatOhms}
               onChange={(e) => onChangeRheostatOhms(Number(e.target.value))}
               className="w-full accent-sky-400 cursor-pointer"
@@ -267,19 +276,69 @@ export default function ControlSidebar({
           </ul>
         )}
 
-        <ol className="space-y-1 text-[11px]">
-          {wiringSteps.map((step, idx) => (
-            <li
-              key={idx}
-              className="flex items-start gap-2 rounded bg-slate-950/75 px-2 py-1 border border-slate-800/80 text-slate-200 leading-snug"
-            >
-              <span className="w-4 h-4 rounded-full bg-sky-600/80 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                {idx + 1}
-              </span>
-              <span>{step}</span>
-            </li>
-          ))}
-        </ol>
+        {(() => {
+          const guided = validation.guidedSteps || [];
+          const safetyNotes = wiringSteps.filter((s) => s.startsWith('SÉCURITÉ') || s.startsWith('Observer'));
+          const doneCount = guided.filter((g) => g.done).length;
+          return (
+            <div className="space-y-1.5">
+              {safetyNotes.map((note, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-lg bg-amber-950/60 border border-amber-500/40 px-2 py-1 text-[10px] text-amber-200 leading-snug"
+                >
+                  {note}
+                </div>
+              ))}
+              {!practiceMode && guided.length > 0 && (
+                <>
+                  <div className="flex items-center justify-between text-[10px] text-slate-400 px-0.5">
+                    <span>Survolez une étape pour illuminer les bornes 3D</span>
+                    <span className="font-mono font-bold text-emerald-400">
+                      {doneCount}/{guided.length}
+                    </span>
+                  </div>
+                  <ol className="space-y-1 text-[11px] max-h-48 overflow-y-auto pr-0.5">
+                    {guided.map((step, idx) => {
+                      const isHovered = hoveredStep?.id === step.id;
+                      return (
+                        <li
+                          key={step.id}
+                          onMouseEnter={() => onHoverStep && onHoverStep(step)}
+                          onMouseLeave={() => onHoverStep && onHoverStep(null)}
+                          className={`flex items-center gap-2 rounded-lg px-2 py-1.5 border cursor-pointer transition leading-snug ${
+                            isHovered
+                              ? 'bg-sky-950/90 border-sky-400 text-white shadow-sm shadow-sky-500/30'
+                              : step.done
+                              ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-100'
+                              : 'bg-slate-950/80 border-slate-800 text-slate-200 hover:border-slate-600'
+                          }`}
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/40"
+                            style={{ backgroundColor: step.color }}
+                          />
+                          <span className="text-[10px] font-mono text-slate-400 shrink-0">{idx + 1}.</span>
+                          <span className="flex-1 truncate font-medium">{step.label}</span>
+                          {step.done ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          ) : (
+                            <Circle className="w-3 h-3 text-slate-600 shrink-0" />
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </>
+              )}
+              {practiceMode && (
+                <p className="text-[10px] text-amber-300/80 italic px-1">
+                  Guide de câblage masqué en Mode Entraînement.
+                </p>
+              )}
+            </div>
+          );
+        })()}
       </section>
 
       {/* 3. Safety Graph + Complex AC Validation Status (hidden in Mode Entraînement) */}
@@ -432,37 +491,94 @@ export default function ControlSidebar({
                 <span className="font-mono text-slate-300">S = √3·U·I</span>
                 <span className="font-mono font-bold text-sky-300">{simulation.S.toFixed(1)} VA</span>
               </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-mono text-slate-300">cos φ = P / S</span>
+                <span className="font-mono font-bold text-amber-300">
+                  {simulation.energized && simulation.S > 0.01 ? simulation.cosPhi.toFixed(2) : '—'}
+                </span>
+              </div>
             </>
           ) : montage.formulaSet === 'tx_vide' ? (
-            <>
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-mono text-slate-300">m = U₂₀ / U₁ₙ</span>
-                <span className="font-mono font-bold text-sky-300">
-                  {simulation.U > 1
-                    ? ((simulation.meterReadings['voltmeter#2']?.value || 0) / simulation.U).toFixed(4)
-                    : '0.1091'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-mono text-slate-300">P₁₀ (Pertes fer)</span>
-                <span className="font-mono font-bold text-emerald-300">{simulation.P.toFixed(2)} W</span>
-              </div>
-            </>
+            (() => {
+              const u10 = simulation.U || 0;
+              const p10 = simulation.P || 0;
+              const q10 = Math.abs(simulation.Q || 0);
+              const rf = p10 > 0.05 ? (u10 * u10) / p10 : null;
+              const xm = q10 > 0.05 ? (u10 * u10) / q10 : null;
+              return (
+                <>
+                  <div className="text-[10px] font-mono text-slate-400 border-b border-slate-800 pb-1 mb-1">
+                    Plaque : 160 VA · 220V/24V · I₁ₙ=0.73A · I₂ₙ=6.67A
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono text-slate-300">m = U₂₀ / U₁ₙ</span>
+                    <span className="font-mono font-bold text-sky-300">
+                      {u10 > 1
+                        ? ((simulation.meterReadings['voltmeter#2']?.value || 0) / u10).toFixed(4)
+                        : '0.1091'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono text-slate-300">P₁₀ (Pertes fer)</span>
+                    <span className="font-mono font-bold text-emerald-300">{p10.toFixed(2)} W</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono text-slate-300">Rf = U₁₀² / P₁₀</span>
+                    <span className="font-mono font-bold text-amber-300">
+                      {rf ? `${(rf / 1000).toFixed(2)} kΩ` : '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono text-slate-300">Xm = U₁₀² / Q₁₀</span>
+                    <span className="font-mono font-bold text-purple-300">
+                      {xm ? `${(xm / 1000).toFixed(2)} kΩ` : '—'}
+                    </span>
+                  </div>
+                </>
+              );
+            })()
           ) : montage.formulaSet === 'tx_cc' ? (
-            <>
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-mono text-slate-300">P₁cc (Pertes cuivre)</span>
-                <span className="font-mono font-bold text-emerald-300">{simulation.P.toFixed(2)} W</span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-mono text-slate-300">I₂cc / I₁cc ≈ 1/m</span>
-                <span className="font-mono font-bold text-amber-300">
-                  {simulation.I > 0.01
-                    ? ((simulation.meterReadings['ammeter#2']?.value || 0) / simulation.I).toFixed(2)
-                    : '—'}
-                </span>
-              </div>
-            </>
+            (() => {
+              const u1cc = simulation.U || 0;
+              const i1cc = simulation.I || 0;
+              const i2cc = simulation.meterReadings['ammeter#2']?.value || 0;
+              const p1cc = simulation.P || 0;
+              const z1 = i1cc > 0.01 ? u1cc / i1cc : null;
+              const req = i1cc > 0.01 ? p1cc / (i1cc * i1cc) : null;
+              const xeq = z1 && req ? Math.sqrt(Math.max(0, z1 * z1 - req * req)) : null;
+              return (
+                <>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono text-slate-300">P₁cc (Pertes cuivre)</span>
+                    <span className="font-mono font-bold text-emerald-300">{p1cc.toFixed(2)} W</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono text-slate-300">m = I₁cc / I₂cc</span>
+                    <span className="font-mono font-bold text-sky-300">
+                      {i2cc > 0.05 ? (i1cc / i2cc).toFixed(4) : '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono text-slate-300">Z₁ = U₁cc / I₁cc</span>
+                    <span className="font-mono font-bold text-amber-300">
+                      {z1 ? `${z1.toFixed(2)} Ω` : '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono text-slate-300">R₁ + R₂/m² = P₁cc/I₁cc²</span>
+                    <span className="font-mono font-bold text-emerald-300">
+                      {req ? `${req.toFixed(2)} Ω` : '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono text-slate-300">X₁ + X₂/m²</span>
+                    <span className="font-mono font-bold text-purple-300">
+                      {xeq ? `${xeq.toFixed(2)} Ω` : '—'}
+                    </span>
+                  </div>
+                </>
+              );
+            })()
           ) : montage.formulaSet === 'boucherot' ? (
             <>
               <div className="flex items-center justify-between text-xs">
@@ -485,40 +601,66 @@ export default function ControlSidebar({
                   {variant === 'R2' ? 'R₂ = V₂ / I₂ (Secondaire)' : 'R₁ = V₁ / I₁ (Primaire)'}
                 </span>
                 <span className="font-mono font-bold text-emerald-300">
-                  {simulation.I > 0.01 ? `${(simulation.U / simulation.I).toFixed(2)} Ω` : '—'}
+                  {simulation.I > 0.005 ? `${(simulation.U / simulation.I).toFixed(3)} Ω` : '—'}
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="font-mono text-slate-300">P_J = V · I</span>
                 <span className="font-mono font-bold text-amber-300">
-                  {(simulation.U * simulation.I).toFixed(2)} W
+                  {(simulation.U * simulation.I).toFixed(3)} W
                 </span>
               </div>
             </>
           ) : montage.formulaSet === 'tp4_bh' ? (
             <>
+              <div className="flex items-center gap-1 pb-1.5 mb-1 border-b border-slate-800">
+                {[
+                  { id: 'vc', label: 'vc(t)' },
+                  { id: 'vr', label: 'vr(t)' },
+                  { id: 'xy', label: 'X-Y B(H)' },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onChangeOscMode && onChangeOscMode(m.id)}
+                    className={`flex-1 py-1 rounded text-[10px] font-mono font-bold border transition ${
+                      oscMode === m.id
+                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="font-mono text-slate-300">Voie X : Vr (image de H)</span>
+                <span className="font-mono text-slate-300">Voie X : Vr (eff / crête)</span>
                 <span className="font-mono font-bold text-amber-300">
-                  {(simulation.oscilloscopeData?.vx || 0).toFixed(2)} V
+                  {(simulation.oscilloscopeData?.vx || 0).toFixed(2)} / {(simulation.oscilloscopeData?.vxPeak || 0).toFixed(2)} V
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="font-mono text-slate-300">Voie Y : Vc (image de B)</span>
+                <span className="font-mono text-slate-300">Voie Y : Vc (eff / crête)</span>
                 <span className="font-mono font-bold text-sky-300">
-                  {(simulation.oscilloscopeData?.vy || 0).toFixed(2)} V
+                  {(simulation.oscilloscopeData?.vy || 0).toFixed(2)} / {(simulation.oscilloscopeData?.vyPeak || 0).toFixed(2)} V
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="font-mono text-slate-300">H_max = (n₁ / r·l)·Vr</span>
+                <span className="font-mono text-slate-300">H_max = (n₁ / r·l)·V̂r</span>
                 <span className="font-mono font-bold text-emerald-300">
                   {(simulation.oscilloscopeData?.Hmax || 0).toFixed(0)} A/m
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="font-mono text-slate-300">B_max = (RC / n₂·S)·Vc</span>
+                <span className="font-mono text-slate-300">B_max = (RC / n₂·S)·V̂c</span>
                 <span className="font-mono font-bold text-purple-300">
                   {(simulation.oscilloscopeData?.Bmax || 0).toFixed(2)} T
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-mono text-slate-300">Ph = W_T · f (V=285.6 cm³)</span>
+                <span className="font-mono font-bold text-rose-300">
+                  {(simulation.oscilloscopeData?.Ph || 0).toFixed(2)} W
                 </span>
               </div>
             </>
@@ -542,9 +684,11 @@ export default function ControlSidebar({
                 <FormulaQ />
                 <span className="font-mono text-xs font-semibold text-purple-300">{simulation.Q.toFixed(1)} var</span>
               </div>
-              <div className="pt-1 border-t border-slate-800/80 text-center">
-                <FormulaOhmR />
-              </div>
+              {montage.id === 'tp1_mono_simple' && variant === 'R' && (
+                <div className="pt-1 border-t border-slate-800/80 text-center">
+                  <FormulaOhmR />
+                </div>
+              )}
             </>
           )}
         </div>

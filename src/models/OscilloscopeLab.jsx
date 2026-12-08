@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
+import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import TerminalSocket from './TerminalSocket.jsx';
 
@@ -42,7 +43,7 @@ export const OSCILLOSCOPE_SPEC = {
   ],
 };
 
-function createOscilloscopeCrtTexture() {
+function createOscilloscopeCrtTexture({ active = false, vx = 0, vy = 0, mode = 'xy' } = {}) {
   if (typeof document === 'undefined') return null;
 
   const canvas = document.createElement('canvas');
@@ -114,56 +115,114 @@ function createOscilloscopeCrtTexture() {
     ctx.stroke();
   }
 
-  // Generate authentic ferromagnetic X-Y hysteresis B(H) loop points
-  const samples = 140;
-  const ampX = gridW * 0.37;
-  const ampY = gridH * 0.36;
-  const hc = 0.28; // Coercivity horizontal offset
-  const k = 2.65; // Saturation knee steepness
-  const loopPts = [];
-
-  for (let i = 0; i <= samples; i++) {
-    const theta = (i / samples) * Math.PI * 2;
-    const hNorm = Math.cos(theta); // -1..+1
-    const dH = -Math.sin(theta); // direction of sweep
-    // Smooth ferromagnetic hysteresis: shifted tanh + linear saturation tail
-    const shift = dH >= 0 ? -hc : hc;
-    const bCore = Math.tanh(k * (hNorm + shift));
-    const bNorm = (bCore + 0.14 * hNorm) / (Math.tanh(k * (1 + hc)) + 0.14);
-    loopPts.push([midX + hNorm * ampX, midY - bNorm * ampY]);
-  }
-
-  const strokeLoop = (strokeStyle, lineWidth) => {
-    ctx.beginPath();
-    loopPts.forEach(([x, y], idx) => {
-      if (idx === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.closePath();
-    ctx.strokeStyle = strokeStyle;
-    ctx.lineWidth = lineWidth;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
+  const strokePoints = (pts, close = false) => {
+    const drawPass = (strokeStyle, lineWidth) => {
+      ctx.beginPath();
+      pts.forEach(([x, y], idx) => {
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      if (close) ctx.closePath();
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    };
+    drawPass('rgba(34, 197, 94, 0.20)', 15);
+    drawPass('rgba(74, 222, 128, 0.45)', 7.5);
+    drawPass('rgba(134, 239, 172, 0.88)', 3.4);
+    drawPass('#ecfdf5', 1.5);
   };
 
-  // Multi-pass phosphor bloom effect
-  strokeLoop('rgba(34, 197, 94, 0.20)', 16);
-  strokeLoop('rgba(74, 222, 128, 0.45)', 8);
-  strokeLoop('rgba(134, 239, 172, 0.85)', 3.6);
-  strokeLoop('#ecfdf5', 1.6);
+  if (!active) {
+    // Unpowered / unwired: dim flat baseline or center dot
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.35)';
+    ctx.lineWidth = 2;
+    if (mode === 'xy') {
+      ctx.beginPath();
+      ctx.arc(midX, midY, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(134, 239, 172, 0.55)';
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(padX, midY);
+      ctx.lineTo(padX + gridW, midY);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(134, 239, 172, 0.55)';
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('SIGNAL OFF / 0 V', padX + 8, padY + 18);
+  } else {
+    // Normalize amplitudes against nominal 50 V~ operating point (vx ~ 5 V rms, vy ~ 1.93 V rms)
+    const scaleX = Math.max(0.15, Math.min(1.05, vx / 5.0));
+    const scaleY = Math.max(0.15, Math.min(1.05, vy / 1.95));
 
-  // Crisp phosphor readout annotations
-  ctx.fillStyle = 'rgba(134, 239, 172, 0.88)';
-  ctx.font = 'bold 14px monospace';
-  ctx.textAlign = 'left';
-  ctx.fillText('MODE: X-Y  B(H)', padX + 8, padY + 18);
-  ctx.textAlign = 'right';
-  ctx.fillText('CH1: 2V/d  CH2: 0.5V/d', padX + gridW - 8, padY + gridH - 10);
-
-  ctx.textAlign = 'left';
-  ctx.fillText('B (Y)', midX + 8, padY + 18);
-  ctx.textAlign = 'right';
-  ctx.fillText('H (X)', padX + gridW - 8, midY - 8);
+    if (mode === 'vc') {
+      // Step 3 (TP2-ELT1.pdf): Sinusoidal vc(t) ~ B(t)
+      const pts = [];
+      const ampY = gridH * 0.34 * scaleY;
+      for (let i = 0; i <= 140; i++) {
+        const u = i / 140;
+        const x = padX + u * gridW;
+        const y = midY - Math.sin(u * Math.PI * 4) * ampY;
+        pts.push([x, y]);
+      }
+      strokePoints(pts, false);
+      ctx.fillStyle = 'rgba(134, 239, 172, 0.9)';
+      ctx.font = 'bold 14px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('MODE: Y(t)  vc(t) ~ B(t)', padX + 8, padY + 18);
+      ctx.textAlign = 'right';
+      ctx.fillText('CH2: 1V/d  TB: 5ms/d', padX + gridW - 8, padY + gridH - 10);
+    } else if (mode === 'vr') {
+      // Step 4 (TP2-ELT1.pdf): Peaked/distorted magnetizing current vr(t) ~ H(t)
+      const pts = [];
+      const ampY = gridH * 0.36 * scaleX;
+      for (let i = 0; i <= 160; i++) {
+        const u = i / 160;
+        const th = u * Math.PI * 4;
+        // Odd harmonics (3rd + 5th) produce authentic peaked ferromagnetic magnetizing current
+        const wave = 0.72 * Math.sin(th) - 0.24 * Math.sin(3 * th) + 0.08 * Math.sin(5 * th);
+        pts.push([padX + u * gridW, midY - wave * ampY]);
+      }
+      strokePoints(pts, false);
+      ctx.fillStyle = 'rgba(134, 239, 172, 0.9)';
+      ctx.font = 'bold 14px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('MODE: X(t)  vr(t) ~ H(t)', padX + 8, padY + 18);
+      ctx.textAlign = 'right';
+      ctx.fillText('CH1: 2V/d  TB: 5ms/d', padX + gridW - 8, padY + gridH - 10);
+    } else {
+      // Step 5 (TP2-ELT1.pdf): X-Y ferromagnetic hysteresis B(H) loop
+      const samples = 140;
+      const ampX = gridW * 0.37 * scaleX;
+      const ampY = gridH * 0.35 * scaleY;
+      const hc = 0.28;
+      const k = 2.65;
+      const loopPts = [];
+      for (let i = 0; i <= samples; i++) {
+        const theta = (i / samples) * Math.PI * 2;
+        const hNorm = Math.cos(theta);
+        const dH = -Math.sin(theta);
+        const shift = dH >= 0 ? -hc : hc;
+        const bCore = Math.tanh(k * (hNorm + shift));
+        const bNorm = (bCore + 0.14 * hNorm) / (Math.tanh(k * (1 + hc)) + 0.14);
+        loopPts.push([midX + hNorm * ampX, midY - bNorm * ampY]);
+      }
+      strokePoints(loopPts, true);
+      ctx.fillStyle = 'rgba(134, 239, 172, 0.9)';
+      ctx.font = 'bold 14px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('MODE: X-Y  B(H)', padX + 8, padY + 18);
+      ctx.textAlign = 'right';
+      ctx.fillText('CH1: 2V/d  CH2: 1V/d', padX + gridW - 8, padY + gridH - 10);
+      ctx.textAlign = 'left';
+      ctx.fillText('B (Y)', midX + 8, padY + 18);
+      ctx.textAlign = 'right';
+      ctx.fillText('H (X)', padX + gridW - 8, midY - 8);
+    }
+  }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -254,17 +313,32 @@ export default function OscilloscopeLab({
   onSelectTerminal,
   onHoverTerminal,
   showLabels = false,
-  hysteresisActive = true,
+  hysteresisActive = false,
+  oscilloscopeData = null,
+  oscMode = 'xy',
 }) {
-  const crtTex = useMemo(() => createOscilloscopeCrtTexture(), []);
+  const { invalidate } = useThree();
+  const qVx = Math.round((oscilloscopeData?.vx || 0) * 10) / 10;
+  const qVy = Math.round((oscilloscopeData?.vy || 0) * 10) / 10;
+
+  const crtTex = useMemo(
+    () => createOscilloscopeCrtTexture({ active: hysteresisActive, vx: qVx, vy: qVy, mode: oscMode }),
+    [hysteresisActive, qVx, qVy, oscMode]
+  );
   const panelTex = useMemo(() => createControlPanelTexture(), []);
 
   useEffect(() => {
+    invalidate();
     return () => {
       if (crtTex) crtTex.dispose();
+    };
+  }, [crtTex, invalidate]);
+
+  useEffect(() => {
+    return () => {
       if (panelTex) panelTex.dispose();
     };
-  }, [crtTex, panelTex]);
+  }, [panelTex]);
 
   return (
     <group name="instrument-oscilloscope-lab">
@@ -312,7 +386,7 @@ export default function OscilloscopeLab({
           map={crtTex}
           emissive="#14532d"
           emissiveMap={crtTex}
-          emissiveIntensity={0.65}
+          emissiveIntensity={hysteresisActive ? 0.65 : 0.18}
           roughness={0.22}
         />
       </mesh>

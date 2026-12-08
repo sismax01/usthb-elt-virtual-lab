@@ -1,9 +1,33 @@
-import React, { useMemo } from 'react';
-import { getBenchNumberTexture, getSismaxWallTexture } from './dialTextures.js';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { getBenchNumberTexture } from './dialTextures.js';
 
 export default function LabBenchEnvironment({ breakerTripped = false }) {
+  const { invalidate } = useThree();
   const benchNumTex = useMemo(() => getBenchNumberTexture('10'), []);
-  const sismaxTex = useMemo(() => getSismaxWallTexture(), []);
+  const [bannerTex, setBannerTex] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    let loadedTex = null;
+    const loader = new THREE.TextureLoader();
+    loader.load('/sismax-banner.jpg', (tex) => {
+      if (!active) {
+        tex.dispose();
+        return;
+      }
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 12;
+      loadedTex = tex;
+      setBannerTex(tex);
+      invalidate();
+    });
+    return () => {
+      active = false;
+      if (loadedTex) loadedTex.dispose();
+    };
+  }, [invalidate]);
 
   return (
     <group name="usthb-lab-bench">
@@ -13,13 +37,32 @@ export default function LabBenchEnvironment({ breakerTripped = false }) {
         <meshStandardMaterial color="#d8d4ca" roughness={0.85} />
       </mesh>
 
-      {/* Big Golden SISMAX Wall Signature */}
-      {sismaxTex && (
-        <mesh position={[0, 0.44, -0.605]}>
-          <planeGeometry args={[1.28, 0.35]} />
-          <meshStandardMaterial map={sismaxTex} transparent roughness={0.28} metalness={0.55} />
+      {/* Framed SISMAX Gold/Black Tech Banner on Lab Back Wall */}
+      <group position={[0, 0.34, -0.54]}>
+        {/* Sleek dark-metallic outer frame */}
+        <mesh position={[0, 0, -0.006]}>
+          <boxGeometry args={[1.18, 0.42, 0.014]} />
+          <meshStandardMaterial color="#0f172a" roughness={0.35} metalness={0.55} />
         </mesh>
-      )}
+        {/* Subtle gold trim bezel */}
+        <mesh position={[0, 0, -0.002]}>
+          <boxGeometry args={[1.156, 0.394, 0.008]} />
+          <meshStandardMaterial color="#d4af37" roughness={0.28} metalness={0.75} />
+        </mesh>
+        {/* High-res SISMAX banner artwork */}
+        {bannerTex && (
+          <mesh position={[0, 0, 0.004]}>
+            <planeGeometry args={[1.14, 0.38]} />
+            <meshStandardMaterial
+              map={bannerTex}
+              emissive="#ffffff"
+              emissiveMap={bannerTex}
+              emissiveIntensity={0.18}
+              roughness={0.25}
+            />
+          </mesh>
+        )}
+      </group>
 
       {/* Lab rear wall */}
       <mesh position={[0, 0.9, -0.62]}>

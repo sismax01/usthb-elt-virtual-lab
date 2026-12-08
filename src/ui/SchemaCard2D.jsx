@@ -116,7 +116,7 @@ export default function SchemaCard2D({ montageId, variant }) {
             {montageId === 'tp1_tri_etoile' ? 'Y' : 'Δ'}
           </text>
           <text x="245" y="78" textAnchor="middle" fontSize="9" fontWeight="bold" fill="#047857">
-            3× R (100Ω)
+            3× R (33Ω)
           </text>
           <text x="245" y="92" textAnchor="middle" fontSize="8" fill="#047857">
             {montageId === 'tp1_tri_etoile' ? 'Étoile' : 'Triangle'}
@@ -149,6 +149,10 @@ export default function SchemaCard2D({ montageId, variant }) {
           {/* W1 4-pole box */}
           <rect x="108" y="13" width="38" height="32" rx="3" fill="#fef9c3" stroke="#ca8a04" strokeWidth="1.8" />
           <text x="127" y="32" textAnchor="middle" fontSize="9" fontWeight="bold" fill="#854d0e">W1</text>
+          <text x="111" y="22" fontSize="6.5" fontWeight="bold" fill="#dc2626">I*</text>
+          <text x="139" y="22" fontSize="6.5" fontWeight="bold" fill="#1e293b">I</text>
+          <text x="111" y="42" fontSize="6.5" fontWeight="bold" fill="#7e22ce">V*</text>
+          <text x="137" y="42" fontSize="6.5" fontWeight="bold" fill="#2563eb">V</text>
           <polyline points="108,26 101,26 101,52 118,52 118,45" fill="none" stroke="#9333ea" strokeWidth="1.5" />
           <line x1="136" y1="45" x2="136" y2="112" stroke="#2563eb" strokeWidth="1.5" strokeDasharray="3 2" />
 
@@ -207,9 +211,9 @@ export default function SchemaCard2D({ montageId, variant }) {
           <rect x="215" y="22" width="36" height="16" rx="2" fill="#f0fdf4" stroke="#15803d" strokeWidth="1.6" />
           <rect x="215" y="60" width="36" height="16" rx="2" fill="#f0fdf4" stroke="#15803d" strokeWidth="1.6" />
           <rect x="215" y="96" width="36" height="16" rx="2" fill="#f0fdf4" stroke="#15803d" strokeWidth="1.6" />
-          <text x="233" y="33" textAnchor="middle" fontSize="8" fontWeight="bold" fill="#166534">R1</text>
-          <text x="233" y="71" textAnchor="middle" fontSize="8" fontWeight="bold" fill="#166534">R2</text>
-          <text x="233" y="107" textAnchor="middle" fontSize="8" fontWeight="bold" fill="#166534">R3</text>
+          <text x="233" y="33" textAnchor="middle" fontSize="7" fontWeight="bold" fill="#166534">R1 33Ω</text>
+          <text x="233" y="71" textAnchor="middle" fontSize="7" fontWeight="bold" fill="#166534">R2 33Ω</text>
+          <text x="233" y="107" textAnchor="middle" fontSize="7" fontWeight="bold" fill="#166534">R3 33Ω</text>
           <line x1="251" y1="30" x2="268" y2="30" stroke="#2563eb" strokeWidth="2" />
           <line x1="251" y1="68" x2="268" y2="68" stroke="#2563eb" strokeWidth="2" />
           <line x1="251" y1="104" x2="268" y2="104" stroke="#2563eb" strokeWidth="2" />
@@ -249,6 +253,7 @@ export default function SchemaCard2D({ montageId, variant }) {
         <svg viewBox="0 0 290 134" className="w-full h-auto">
           <circle cx="24" cy="64" r="13" fill="#eff6ff" stroke="#1d4ed8" strokeWidth="2" />
           <text x="24" y="68" textAnchor="middle" fontSize="11" fontWeight="bold" fill="#1d4ed8">~</text>
+          <text x="24" y="88" textAnchor="middle" fontSize="7" fontWeight="bold" fill="#1d4ed8">50V~</text>
           <line x1="24" y1="51" x2="24" y2="26" stroke="#dc2626" strokeWidth="2" />
           <line x1="24" y1="26" x2="78" y2="26" stroke="#dc2626" strokeWidth="2" />
           <line x1="24" y1="77" x2="24" y2="104" stroke="#2563eb" strokeWidth="2" />
@@ -265,8 +270,14 @@ export default function SchemaCard2D({ montageId, variant }) {
           <text x="156" y="29" textAnchor="middle" fontSize="7" fontWeight="bold" fill="#166534">R 10k</text>
           <line x1="176" y1="26" x2="176" y2="104" stroke="#7c3aed" strokeWidth="2" />
           <rect x="166" y="54" width="20" height="22" rx="2" fill="#faf5ff" stroke="#7c3aed" strokeWidth="1.5" />
-          <text x="176" y="68" textAnchor="middle" fontSize="8" fontWeight="bold" fill="#6b21a8">C</text>
+          <text x="176" y="66" textAnchor="middle" fontSize="7.5" fontWeight="bold" fill="#6b21a8">C</text>
+          <text x="176" y="74" textAnchor="middle" fontSize="6" fontWeight="bold" fill="#6b21a8">8µF</text>
           <line x1="124" y1="104" x2="176" y2="104" stroke="#1e293b" strokeWidth="2" />
+          {/* Dashed oscilloscope probes: X (Vr), Y (Vc), shared GND */}
+          <polyline points="64,104 64,122 216,122 216,110" fill="none" stroke="#ca8a04" strokeWidth="1.4" strokeDasharray="3 2" />
+          <line x1="176" y1="36" x2="208" y2="36" stroke="#ec4899" strokeWidth="1.4" strokeDasharray="3 2" />
+          <polyline points="38,104 38,128 244,128 244,110" fill="none" stroke="#0f172a" strokeWidth="1.3" strokeDasharray="2 2" />
+          <line x1="176" y1="104" x2="176" y2="128" stroke="#0f172a" strokeWidth="1.3" strokeDasharray="2 2" />
           <rect x="208" y="22" width="72" height="88" rx="5" fill="#0f172a" stroke="#334155" strokeWidth="2" />
           <rect x="216" y="30" width="56" height="44" rx="3" fill="#064e3b" stroke="#10b981" strokeWidth="1.5" />
           <path d="M 224 66 Q 244 62 252 46 Q 260 36 264 36 Q 246 42 238 56 Q 230 66 224 66 Z" fill="none" stroke="#4ade80" strokeWidth="1.8" />

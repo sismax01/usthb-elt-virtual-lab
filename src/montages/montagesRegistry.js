@@ -16,7 +16,7 @@
 
 const LOAD_TO_MODEL = {
   R: { id: 'rheostat', inTerm: 'E', outTerm: 'S', label: 'Rhéostat R = 100 Ω' },
-  L: { id: 'bobine_3600', inTerm: 'L1', outTerm: 'L2', label: 'Bobine PHYWE 3600 sp (L, r)' },
+  L: { id: 'bobine_3600', inTerm: 'L1', outTerm: 'L2', label: 'Bobine (L, r) N = 3000 spires' },
   C: { id: 'condensateur_8uf', inTerm: 'C1', outTerm: 'C2', label: 'Condensateur C = 8 µF' },
 };
 
@@ -98,7 +98,7 @@ export const TP_GROUPS = [
     code: 'SPÉCIALITÉ ELT',
     isEltOnly: true,
     title: 'Spécialité Électrotechnique Uniquement',
-    subtitle: '⚠️ Non concerné pour L2 Automatique • Boucherot (TP2), Volt-Ampèremétrique (TP3), Hystérésis B(H) (TP4)',
+    subtitle: '⚠️ Spécialité ELT • Boucherot (TP1), Circuit Magnétique B(H) (TP2), Volt-Ampèremétrique DC (TP3)',
     montageIds: ['elt_boucherot', 'elt_transfo_dc', 'elt_tp4_hysteresis'],
   },
 ];
@@ -116,7 +116,7 @@ export const MONTAGES_BY_ID = {
     subtitle: 'Mesure de U, I et P en alternatif monophasé (U = 50 V~)',
     variants: [
       { id: 'R', label: 'R (Rhéostat 100 Ω)' },
-      { id: 'L', label: 'L (Bobine 3600 sp)' },
+      { id: 'L', label: 'L (Bobine 3000 sp)' },
       { id: 'C', label: 'C (Condensateur 8 µF)' },
     ],
     defaultVariant: 'R',
@@ -145,6 +145,7 @@ export const MONTAGES_BY_ID = {
     getWiringSteps(variant = 'R') {
       const m = LOAD_TO_MODEL[variant] || LOAD_TO_MODEL.R;
       return [
+        'SÉCURITÉ : Vérifier que la source est OFF et le curseur à 0 V avant câblage',
         `Variac (~1) → Ampèremètre (A) [Série]`,
         `Ampèremètre (COM) → Wattmètre COM(I*)`,
         `Wattmètre A(I) → ${m.label.split(' ')[0]} (${m.inTerm})`,
@@ -176,7 +177,7 @@ export const MONTAGES_BY_ID = {
     variants: [
       { id: 'RL', label: 'RL série' },
       { id: 'RC', label: 'RC série' },
-      { id: 'LC', label: 'LC série' },
+      { id: 'LC', label: 'LC série (Bonus)' },
       { id: 'RLC', label: 'RLC série' },
     ],
     defaultVariant: 'RL',
@@ -233,7 +234,7 @@ export const MONTAGES_BY_ID = {
     id: 'tp1_mono_parallele',
     tpId: 'tp1',
     number: 3,
-    code: 'TP1-3',
+    code: 'TP1-3 • Bonus',
     category: 'tp1_mono',
     title: 'Monophasé : Charges en parallèle (RL //, RC //, LC //, RLC //)',
     shortTitle: 'Mono : Charges en parallèle',
@@ -310,6 +311,7 @@ export const MONTAGES_BY_ID = {
     targetVoltage: 20,
     maxVoltage: 120,
     voltagePresets: [0, 20, 40, 60],
+    defaultRheostatOhms: 33,
     meterRanges: { voltmeter: 75, ammeter: 1, 'wattmeter#1': 60, 'wattmeter#2': 60 },
     formulaSet: 'tri',
     getInstruments() {
@@ -342,7 +344,7 @@ export const MONTAGES_BY_ID = {
         'Voltmètre GANZ PDV (tension composée U)',
         'Ampèremètre MCP MS301 (courant de ligne I)',
         '2× Wattmètres MCP MS304 (W1 sur L1, W2 sur L2)',
-        '3× Rhéostats 100 Ω couplés en Étoile (Y)',
+        '3× Rhéostats R = 33 Ω couplés en Étoile (Y)',
       ];
     },
     getWiringSteps() {
@@ -390,7 +392,8 @@ export const MONTAGES_BY_ID = {
     targetVoltage: 20,
     maxVoltage: 120,
     voltagePresets: [0, 20, 40, 60],
-    meterRanges: { voltmeter: 75, ammeter: 1, 'wattmeter#1': 60, 'wattmeter#2': 60 },
+    defaultRheostatOhms: 33,
+    meterRanges: { voltmeter: 75, ammeter: 3, 'wattmeter#1': 60, 'wattmeter#2': 60 },
     formulaSet: 'tri',
     getInstruments() {
       return [
@@ -419,9 +422,9 @@ export const MONTAGES_BY_ID = {
     getMaterialList() {
       return [
         'Source AC Triphasée REO RFOLINE (L1, L2, L3)',
-        'Voltmètre GANZ PDV + Ampèremètre MCP MS301',
+        'Voltmètre GANZ PDV + Ampèremètre MCP MS301 (Cal. 3 A~)',
         '2× Wattmètres MCP MS304 (W1 sur L1, W2 sur L2)',
-        '3× Rhéostats 100 Ω couplés en Triangle (Δ)',
+        '3× Rhéostats R = 33 Ω couplés en Triangle (Δ)',
       ];
     },
     getWiringSteps() {
@@ -498,12 +501,13 @@ export const MONTAGES_BY_ID = {
         'Voltmètre primaire V1 (GANZ PDV)',
         'Ampèremètre primaire A1 (MCP MS301, courant à vide I10)',
         'Wattmètre W1 (MCP MS304, pertes fer P10)',
-        'Transformateur Monophasé 220 V / 24 V',
+        'Transformateur Monophasé 160 VA • 220 V / 24 V (I1n = 0.73 A, I2n = 6.67 A)',
         'Voltmètre secondaire V2 (mesure U20 ≈ 24 V)',
       ];
     },
     getWiringSteps() {
       return [
+        'SÉCURITÉ : Démarrer le Variac à 0 V (OFF), faire vérifier par l’enseignant puis monter à U1n = 220 V',
         'Primaire série : Variac (~1) → A1(A), A1(COM) → W COM(I*), W A(I) → Transfo (P1)',
         'Retour Primaire : Transfo (P2) → Variac (~2)',
         'Tension Primaire : V1(V) → Variac (~1), V1(COM) → Variac (~2), pont W COM(V*)→COM(I*), W(V) → Variac (~2)',
@@ -538,10 +542,10 @@ export const MONTAGES_BY_ID = {
     subtitle: 'Tension réduite U1cc, pertes cuivre P1cc et courant secondaire I2cc sur A2 (10 A)',
     variants: [],
     defaultVariant: null,
-    targetVoltage: 8,
+    targetVoltage: 7.8,
     maxVoltage: 25,
     maxSafeVoltage: 10,
-    voltagePresets: [0, 5, 8, 10],
+    voltagePresets: [0, 4, 7.8, 10],
     meterRanges: { 'voltmeter#1': 30, 'ammeter#1': 1, 'ammeter#2': 10, wattmeter: 30 },
     formulaSet: 'tx_cc',
     getInstruments() {
@@ -570,13 +574,13 @@ export const MONTAGES_BY_ID = {
         'Voltmètre primaire V1 (tension réduite U1cc)',
         'Ampèremètre primaire A1 (I1cc)',
         'Wattmètre W1 (pertes cuivre P1cc)',
-        'Transformateur Monophasé 220 V / 24 V',
+        'Transformateur Monophasé 160 VA • 220 V / 24 V (I1n = 0.73 A, I2n = 6.67 A)',
         'Ampèremètre secondaire A2 (calibre 10 A~ fermant S1–S2)',
       ];
     },
     getWiringSteps() {
       return [
-        'SÉCURITÉ : Vérifier que le Variac est à ≤ 10 V avant la mise sous tension !',
+        'SÉCURITÉ : Démarrer à 0 V puis monter doucement U1cc (≈ 7.8 V, ≤ 10 V) jusqu’à I2cc = I2n = 6.67 A !',
         'Primaire série : Variac (~1) → A1(A), A1(COM) → W COM(I*), W A(I) → Transfo (P1), Transfo (P2) → Variac (~2)',
         'Tension Primaire : V1(V) → Variac (~1), V1(COM) → Variac (~2), pont W COM(V*)→COM(I*), W(V) → Variac (~2)',
         'Secondaire en court-circuit sur A2 : Transfo (S1) → A2(10A) et A2(COM) → Transfo (S2) [calibre 10A obligatoire !]',
@@ -604,7 +608,7 @@ export const MONTAGES_BY_ID = {
     tpId: 'elt_only',
     eltOnly: true,
     number: 8,
-    code: 'ELT • TP2',
+    code: 'ELT • TP1',
     category: 'elt_boucherot',
     title: 'Méthode de Boucherot — Puissance Réactive Q (Étoile Y)',
     shortTitle: 'ELT : Méthode de Boucherot',
@@ -690,9 +694,9 @@ export const MONTAGES_BY_ID = {
       { id: 'R2', label: 'Secondaire (R2 : S1–S2)' },
     ],
     defaultVariant: 'R1',
-    targetVoltage: 3,
-    maxVoltage: 20,
-    voltagePresets: [0, 1, 3, 6],
+    targetVoltage: 0.25,
+    maxVoltage: 5,
+    voltagePresets: [0, 0.05, 0.25, 0.5, 1],
     meterRanges: { voltmeter: 30, ammeter: 3 },
     formulaSet: 'tx_dc',
     getInstruments() {
@@ -722,7 +726,7 @@ export const MONTAGES_BY_ID = {
         `SÉCURITÉ : Démarrer l'Alimentation DC à 0 V (mesure de faible résistance ${name})`,
         `Boucle série DC : Alim. DC (+) → Ampèremètre (A), A(COM) → Transfo (${p1}), Transfo (${p2}) → Alim. DC (-)`,
         `Montage AVAL : Voltmètre (V) → Transfo (${p1}) et Voltmètre (COM) → Transfo (${p2})`,
-        `Augmenter doucement la tension DC (ex. 2–3 V) et calculer ${variant} = V / I`,
+        `Régler I ≈ 10 % In (ex. 0.25 V pour R1 ou 0.05 V pour R2) puis calculer ${variant} = V / I`,
       ];
     },
     getAutoWires(variant = 'R1') {
@@ -744,10 +748,10 @@ export const MONTAGES_BY_ID = {
     tpId: 'elt_only',
     eltOnly: true,
     number: 10,
-    code: 'ELT • TP4',
+    code: 'ELT • TP2',
     category: 'elt_tp4_hysteresis',
     title: 'Circuit Magnétique : Cycle d’Hystérésis B(H) à l’Oscilloscope',
-    shortTitle: 'ELT : TP4 Hystérésis B(H)',
+    shortTitle: 'ELT : TP2 Hystérésis B(H)',
     subtitle: 'Visualisation X-Y de Vc(Vr) sous U = 50 V~ (r = 10 Ω, R = 10 kΩ, C = 8 µF)',
     variants: [],
     defaultVariant: null,
@@ -770,17 +774,18 @@ export const MONTAGES_BY_ID = {
     getMaterialList() {
       return [
         'Variac Langlois ALT5A (Source AC 0–50 V~)',
-        'Circuit Magnétique TP4 (n1 = n2 = 300 sp, shunt r = 10 Ω, intégrateur R = 10 kΩ)',
+        'Circuit Magnétique TP2 (n1 = n2 = 300 sp, s = 8.4 cm², l = 34 cm, r = 10 Ω, R = 10 kΩ)',
         'Condensateur C = 8 µF (intégrateur RC)',
         'Oscilloscope Bicourbe en mode X-Y (X = Vr ~ H, Y = Vc ~ B)',
       ];
     },
     getWiringSteps() {
       return [
-        'Circuit primaire : Variac (~1) → Circuit Mag. (P1), P2 → Shunt r (r_in), r (r_out) → Variac (~2)',
-        'Intégrateur secondaire RC : Circuit Mag. (S1) → R 10kΩ (R_in), R (R_out) → Condensateur (C1), C2 → S2',
-        'Masse commune (GND) : Oscillo (GND) → r_out (côté Variac ~2) ET Oscillo (GND) → C2 (côté S2)',
-        'Voies X-Y : Oscillo (X) → r_in (tension Vr image de H) et Oscillo (Y) → C1 (tension Vc image de B)',
+        'SÉCURITÉ : Faire vérifier le montage par l’enseignant avant d’appliquer U = 50 V~',
+        'Primaire : Variac (~1) → P1, P2 → r_in, r_out → Variac (~2)',
+        'Secondaire RC : S1 → R_in (10 kΩ), R_out → C1 (8 µF), C2 → S2',
+        'Oscilloscope : GND → r_out & C2, Voie X → r_in (Vr ~ H), Voie Y → C1 (Vc ~ B)',
+        'Observer v_c(t), puis v_r(t), puis passer en mode X-Y pour relever B(H) et calculer Ph',
       ];
     },
     getAutoWires() {

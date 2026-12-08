@@ -1,6 +1,6 @@
 import { UnionFind } from './unionFind.js';
-import { runComplexPhasorSolve } from './circuitSolver.js';
-import { getCatalogSpec } from '../montages/instrumentCatalog.js';
+import { LAB_COMPONENT_PARAMS, runComplexPhasorSolve } from './circuitSolver.js';
+import { formatTerminalName, getCatalogSpec } from '../montages/instrumentCatalog.js';
 
 function samePair(a1, a2, b1, b2) {
   return (a1 === b1 && a2 === b2) || (a1 === b2 && a2 === b1);
@@ -153,10 +153,50 @@ export function validateMontage({
     }
   }
 
-  // SAFETY CHECK 2: Ammeter in parallel across source or across a passive load
+  // Collect all passive load terminal pairs for low-Z parallel guards
+  const passiveLoadPairs = [];
+  for (const instId of instruments) {
+    const b = instId.split('#')[0];
+    if (b === 'rheostat' || b === 'rheostat_blanc') {
+      passiveLoadPairs.push([`${instId}:E`, `${instId}:S`]);
+    } else if (b.startsWith('bobine_')) {
+      passiveLoadPairs.push([`${instId}:L1`, `${instId}:L2`]);
+    } else if (b === 'condensateur_8uf') {
+      passiveLoadPairs.push([`${instId}:C1`, `${instId}:C2`]);
+    } else if (b === 'transformateur_mono') {
+      passiveLoadPairs.push([`${instId}:P1`, `${instId}:P2`]);
+      if (montage.id !== 'tp3_transfo_cc') {
+        passiveLoadPairs.push([`${instId}:S1`, `${instId}:S2`]);
+      }
+    } else if (b === 'circuit_magnetique') {
+      passiveLoadPairs.push([`${instId}:P1`, `${instId}:P2`]);
+      passiveLoadPairs.push([`${instId}:S1`, `${instId}:S2`]);
+      passiveLoadPairs.push([`${instId}:r_in`, `${instId}:r_out`]);
+      passiveLoadPairs.push([`${instId}:R_in`, `${instId}:R_out`]);
+    }
+  }
+
+  // SAFETY CHECK 2: Ammeter dual-jack or in parallel across source / passive load
   for (const am of ammeters) {
-    const tA = hasWire(`${am}:10A`) ? `${am}:10A` : `${am}:A`;
+    const hasA = hasWire(`${am}:A`);
+    const has10A = hasWire(`${am}:10A`);
     const tC = `${am}:COM`;
+    if (hasA && has10A) {
+      for (const w of wires) {
+        if (w.from === `${am}:A` || w.to === `${am}:A` || w.from === `${am}:10A` || w.to === `${am}:10A`) {
+          culpritSet.add(w.id);
+        }
+      }
+      errors.push({
+        code: `AMMETER_DUAL_JACK_${am}`,
+        severity: 'critical',
+        title: `Double branchement interdit sur l’Ampèremètre (${am}) !`,
+        message:
+          'Les bornes A et 10A sont branchées simultanément. Utilisez une seule borne d’entrée courant (A ou 10A) avec COM.',
+      });
+      continue;
+    }
+    const tA = has10A ? `${am}:10A` : `${am}:A`;
     if (!hasWire(tA) || !hasWire(tC)) continue;
 
     // Test if adding ONLY this ammeter shorts any source pair
@@ -172,23 +212,10 @@ export function validateMontage({
       }
     }
 
-    // Check if ammeter is wired directly across any passive load
+    // Check if ammeter is wired directly across any passive load / winding
     let acrossLoad = false;
-    for (const instId of instruments) {
-      const b = instId.split('#')[0];
-      let p1 = null;
-      let p2 = null;
-      if (b === 'rheostat' || b === 'rheostat_blanc') {
-        p1 = `${instId}:E`;
-        p2 = `${instId}:S`;
-      } else if (b.startsWith('bobine_')) {
-        p1 = `${instId}:L1`;
-        p2 = `${instId}:L2`;
-      } else if (b === 'condensateur_8uf') {
-        p1 = `${instId}:C1`;
-        p2 = `${instId}:C2`;
-      }
-      if (p1 && hasWire(p1) && hasWire(p2) && uf.find(p1) !== uf.find(p2)) {
+    for (const [p1, p2] of passiveLoadPairs) {
+      if (hasWire(p1) && hasWire(p2) && uf.find(p1) !== uf.find(p2)) {
         if (samePair(uf.find(tA), uf.find(tC), uf.find(p1), uf.find(p2))) {
           acrossLoad = true;
           break;
@@ -224,6 +251,30 @@ export function validateMontage({
     }
   }
 
+  // SAFETY CHECK 2B: Wattmeter current coil (I*–I) in parallel across a passive load
+  for (const wm of wattmeters) {
+    const tI1 = `${wm}:I_star`;
+    const tI2 = `${wm}:I`;
+    if (!hasWire(tI1) || !hasWire(tI2)) continue;
+    for (const [p1, p2] of passiveLoadPairs) {
+      if (hasWire(p1) && hasWire(p2) && uf.find(p1) !== uf.find(p2)) {
+        if (samePair(uf.find(tI1), uf.find(tI2), uf.find(p1), uf.find(p2))) {
+          for (const w of wires) {
+            if (w.from === tI1 || w.to === tI1 || w.from === tI2 || w.to === tI2) culpritSet.add(w.id);
+          }
+          errors.push({
+            code: `WATTMETER_ICOIL_PARALLEL_LOAD_${wm}`,
+            severity: 'critical',
+            title: `Bobine courant du Wattmètre (${wm}) en parallèle sur une charge !`,
+            message:
+              'La bobine courant (I*–I) du wattmètre a une impédance quasi nulle (0 Ω) et doit être câblée en SÉRIE, jamais en parallèle sur une charge.',
+          });
+          break;
+        }
+      }
+    }
+  }
+
   // SAFETY CHECK 3: Low-Z short through Wattmeter current coils or series meters without load
   if (!isShortCircuit) {
     for (const [s1, s2, label] of sourcePairs) {
@@ -251,9 +302,18 @@ export function validateMontage({
   if (txId && montage.category === 'tp3_transfo') {
     const s1 = `${txId}:S1`;
     const s2 = `${txId}:S2`;
-    if (uf.connected(s1, s2)) {
+    const secShorted =
+      montage.id === 'tp3_transfo_vide' ? ufLowZ.connected(s1, s2) : uf.connected(s1, s2);
+    if (secShorted) {
       isShortCircuit = true;
-      for (const wid of findFaultWireIds(s1, s2, wires)) culpritSet.add(wid);
+      const lowZBridges =
+        montage.id === 'tp3_transfo_vide'
+          ? [
+              ...ammeters.flatMap((a) => [[`${a}:A`, `${a}:COM`], [`${a}:10A`, `${a}:COM`]]),
+              ...wattmeters.map((w) => [`${w}:I_star`, `${w}:I`]),
+            ]
+          : [];
+      for (const wid of findFaultWireIds(s1, s2, wires, lowZBridges)) culpritSet.add(wid);
       errors.push({
         code: 'TRANSFO_SECONDARY_DIRECT_SHORT',
         severity: 'critical',
@@ -264,10 +324,11 @@ export function validateMontage({
         message:
           montage.id === 'tp3_transfo_cc'
             ? 'En essai en court-circuit, le secondaire (S1–S2) doit être fermé à travers l’ampèremètre A2 (calibre 10 A), pas par un fil direct.'
-            : 'En essai à vide, le secondaire (S1–S2) doit rester OUVERT (seul le voltmètre V2 est branché dessus).',
+            : 'En essai à vide, le secondaire (S1–S2) doit rester OUVERT (seul le voltmètre V2 est branché dessus, jamais un fil ou un ampèremètre).',
       });
     }
-    if (montage.id === 'tp3_transfo_cc' && powerOn && sourceVoltage > 10) {
+    const ccMaxSafe = montage.maxSafeVoltage ?? 10;
+    if (montage.id === 'tp3_transfo_cc' && powerOn && sourceVoltage > ccMaxSafe) {
       errors.push({
         code: 'TRANSFO_CC_UNSAFE_VOLTAGE',
         severity: 'critical',
@@ -301,11 +362,47 @@ export function validateMontage({
         message: 'Les bornes C1 et C2 sont reliées au même nœud (vérifiez le branchement de la masse GND).',
       });
     }
+    if (uf.connected(`${mcId}:P1`, `${mcId}:P2`)) {
+      isShortCircuit = true;
+      for (const wid of findFaultWireIds(`${mcId}:P1`, `${mcId}:P2`, wires)) culpritSet.add(wid);
+      errors.push({
+        code: 'TP2_PRI_SHORT',
+        severity: 'critical',
+        title: 'Enroulement primaire (P1–P2) court-circuité !',
+        message: 'Les bornes P1 et P2 du circuit magnétique sont reliées au même nœud.',
+      });
+    }
+    if (uf.connected(`${mcId}:S1`, `${mcId}:S2`)) {
+      isShortCircuit = true;
+      for (const wid of findFaultWireIds(`${mcId}:S1`, `${mcId}:S2`, wires)) culpritSet.add(wid);
+      errors.push({
+        code: 'TP2_SEC_SHORT',
+        severity: 'critical',
+        title: 'Enroulement secondaire (S1–S2) court-circuité !',
+        message: 'Les bornes S1 et S2 sont reliées ensemble : le circuit intégrateur RC est court-circuité.',
+      });
+    }
+    if (uf.connected(`${mcId}:R_in`, `${mcId}:R_out`)) {
+      isShortCircuit = true;
+      for (const wid of findFaultWireIds(`${mcId}:R_in`, `${mcId}:R_out`, wires)) culpritSet.add(wid);
+      errors.push({
+        code: 'TP2_INT_R_SHORT',
+        severity: 'critical',
+        title: 'Résistance intégrateur R (10 kΩ) court-circuitée !',
+        message: 'Les bornes R_in et R_out sont reliées au même nœud : R est court-circuitée.',
+      });
+    }
   }
 
   // ==================== LAYER 2: COMPLEX AC PHASOR TOPOLOGY PROBE ====================
   // Run a safe nominal excitation through the Complex MNA solver to verify real electrical behavior!
-  const probeU = montage.targetVoltage || 50;
+  const safeR = Math.max(5, Number(rheostatOhms) || 100);
+  const probeU =
+    montage.category === 'elt_transfo_dc'
+      ? variant === 'R2'
+        ? 0.05
+        : 0.25
+      : montage.targetVoltage || 50;
   const probe =
     errors.length === 0
       ? runComplexPhasorSolve({
@@ -346,14 +443,20 @@ export function validateMontage({
     const vmReading = voltmeters[0] ? probe.meterReadings[voltmeters[0]]?.value || 0 : 0;
     const wmObj = wattmeters[0] ? probe.meterReadings[wattmeters[0]] : null;
 
-    const amOk = topologyMatches && amReading > 0.01;
+    const srcI = probe.sourceCurrent || 0;
+    const fullCurrentInA =
+      srcI > 0.01 && Math.abs(amReading - srcI) / Math.max(srcI, 0.01) < 0.08;
+    const fullCurrentInW =
+      srcI > 0.01 && wmObj && Math.abs(wmObj.I - srcI) / Math.max(srcI, 0.01) < 0.08;
+
+    const amOk = topologyMatches && fullCurrentInA;
     const vmOk = probe.ok && Math.abs(vmReading - probeU) / probeU < 0.08;
-    const wmCurrentOk = topologyMatches && wmObj && wmObj.I > 0.01;
+    const wmCurrentOk = topologyMatches && fullCurrentInW;
     const wmVoltageOk = probe.ok && wmObj && Math.abs(wmObj.V - probeU) / probeU < 0.08;
     const wmOk = Boolean(wmCurrentOk && wmVoltageOk);
 
-    // Check reversed wattmeter polarity (negative active power when real P > 0.2 W)
-    if (wmOk && wmObj.value < -0.15) {
+    // Check reversed wattmeter polarity (catches even pure C ESR ~ -0.008 W)
+    if (wmOk && wmObj.value < -0.002) {
       warnings.push({
         code: 'WATTMETER_POLARITY_REVERSED',
         title: 'Polarité du Wattmètre inversée (P < 0)',
@@ -379,7 +482,7 @@ export function validateMontage({
     const loads = probe.loadMetrics || [];
     const expectedVphase = probeU / Math.sqrt(3);
     const expectedI =
-      montage.id === 'tp1_tri_etoile' ? expectedVphase / rheostatOhms : probeU / rheostatOhms;
+      montage.id === 'tp1_tri_etoile' ? expectedVphase / safeR : probeU / safeR;
 
     // In Y: each load sees V = U/sqrt(3). In Delta: each load sees U!
     const targetLoadV = montage.id === 'tp1_tri_etoile' ? expectedVphase : probeU;
@@ -404,11 +507,23 @@ export function validateMontage({
 
     const expectedTotalP =
       montage.id === 'tp1_tri_etoile'
-        ? (probeU * probeU) / rheostatOhms
-        : (3 * probeU * probeU) / rheostatOhms;
+        ? (probeU * probeU) / safeR
+        : (3 * probeU * probeU) / safeR;
     const sumW = (w1?.value || 0) + (w2?.value || 0);
+    // Ensure W1 and W2 are on TWO DISTINCT source phases (not stacked in series on L1!)
+    const findSourceLine = (wmId) => {
+      if (!wmId) return null;
+      for (const ln of ['L1', 'L2', 'L3']) {
+        if (ufLowZ.connected(`source_ac_triphase:${ln}`, `${wmId}:I_star`)) return ln;
+      }
+      return null;
+    };
+    const w1Line = findSourceLine(wattmeters[0]);
+    const w2Line = findSourceLine(wattmeters[1]);
+    const distinctPhases = Boolean(w1Line && w2Line && w1Line !== w2Line);
     const twoWattOk =
       loadsBalanced &&
+      distinctPhases &&
       w1 &&
       w2 &&
       w1.I > 0.01 &&
@@ -549,7 +664,7 @@ export function validateMontage({
   } else if (montage.category === 'elt_boucherot') {
     const loads = probe.loadMetrics || [];
     const expectedVphase = probeU / Math.sqrt(3);
-    const expectedI = expectedVphase / rheostatOhms;
+    const expectedI = expectedVphase / safeR;
 
     const loadsBalanced =
       probe.ok &&
@@ -620,7 +735,9 @@ export function validateMontage({
     const isSec = variant === 'R2';
     const t1 = isSec ? 'transformateur_mono:S1' : 'transformateur_mono:P1';
     const t2 = isSec ? 'transformateur_mono:S2' : 'transformateur_mono:P2';
-    const expectedR = isSec ? 1.2 : 6.5;
+    const expectedR = isSec
+      ? LAB_COMPONENT_PARAMS.transformer.R2_dc
+      : LAB_COMPONENT_PARAMS.transformer.R1_dc;
     const expectedI = probeU / expectedR;
 
     const amReading = ammeters[0] ? probe.meterReadings[ammeters[0]]?.value || 0 : 0;
@@ -628,9 +745,9 @@ export function validateMontage({
 
     const windingPowered =
       probe.ok &&
-      amReading > 0.05 &&
-      Math.abs(amReading - expectedI) / Math.max(expectedI, 0.05) < 0.12;
-    const vmReadsVoltage = probe.ok && Math.abs(vmReading - probeU) / Math.max(probeU, 0.5) < 0.1;
+      amReading > 0.01 &&
+      Math.abs(amReading - expectedI) / Math.max(expectedI, 0.01) < 0.12;
+    const vmReadsVoltage = probe.ok && Math.abs(vmReading - probeU) / Math.max(probeU, 0.01) < 0.1;
 
     // Check Montage Aval vs Montage Amont (V directly across tested winding vs across DC source)
     const vmAcrossWinding =
@@ -736,6 +853,16 @@ export function validateMontage({
   else if (isComplete && warnings.length > 0) status = 'warning';
   else if (isComplete) status = 'valid';
 
+  const autoWires = montage.getAutoWires ? montage.getAutoWires(variant) : [];
+  const guidedSteps = autoWires.map((w, idx) => ({
+    id: w.id || `step-${idx}`,
+    from: w.from,
+    to: w.to,
+    color: w.color || '#38bdf8',
+    label: `${formatTerminalName(w.from)} → ${formatTerminalName(w.to)}`,
+    done: uf.connected(w.from, w.to),
+  }));
+
   return {
     status,
     isComplete,
@@ -746,6 +873,7 @@ export function validateMontage({
     warnings,
     culpritWireIds: Array.from(culpritSet),
     checklist,
+    guidedSteps,
     nets: uf.getNets(),
   };
 }

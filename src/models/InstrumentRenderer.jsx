@@ -33,6 +33,7 @@ export default function InstrumentRenderer({
   onToggleVariacPower,
   rheostatOhms = 100,
   simulation,
+  oscMode = 'xy',
   onZoomInstrument,
 }) {
   const baseType = instanceId.split('#')[0];
@@ -79,7 +80,7 @@ export default function InstrumentRenderer({
         />
       );
     case 'rheostat_blanc':
-      return <RheostatBoitierBlanc {...commonProps} />;
+      return <RheostatBoitierBlanc {...commonProps} resistance={rheostatOhms} />;
     case 'condensateur_8uf':
       return <Condensateur8uF {...commonProps} />;
     case 'bobine_3600':
@@ -91,7 +92,7 @@ export default function InstrumentRenderer({
     case 'transformateur_mono':
       return <TransformateurMono {...commonProps} />;
     case 'oscilloscope':
-      return <OscilloscopeLab {...commonProps} hysteresisActive={Boolean(simulation?.oscilloscopeData?.active)} />;
+      return <OscilloscopeLab {...commonProps} hysteresisActive={Boolean(simulation?.oscilloscopeData?.active)} oscilloscopeData={simulation?.oscilloscopeData} oscMode={oscMode} />;
     case 'circuit_magnetique':
       return <CircuitMagnetiqueTP2 {...commonProps} />;
     default:

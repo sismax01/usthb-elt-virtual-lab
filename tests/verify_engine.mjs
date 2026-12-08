@@ -126,8 +126,8 @@ for (const v of ['R1', 'R2']) {
   assert.equal(val.status, 'valid', `ELT Transfo DC (${v}) must be valid`);
   const sim = solveMontageCircuit({ montage: m, variant: v, wires, sourceVoltage: 3, powerOn: true, validation: val });
   const rMeas = sim.U / Math.max(sim.I, 1e-6);
-  const expectedR = v === 'R2' ? 1.2 : 6.5;
-  assert.ok(Math.abs(rMeas - expectedR) < 0.05, `Expected ${v}=${expectedR}Ω, got ${rMeas}`);
+  const expectedR = v === 'R2' ? 0.036 : 3.5;
+  assert.ok(Math.abs(rMeas - expectedR) < 0.02, `Expected ${v}=${expectedR}Ω, got ${rMeas}`);
   console.log(`  [PASS] #9 [ELT] Volt-Ampéremétrique (${v}): V=${sim.U.toFixed(1)}V, I=${sim.I.toFixed(2)}A, R=${rMeas.toFixed(2)}Ω`);
 }
 {

@@ -48,7 +48,7 @@ export default function App() {
     MONTAGES_BY_ID.tp1_mono_simple.getDefaultPositions('R')
   );
   const [trainerWires, setTrainerWires] = useState([]);
-  const [sourceVoltage, setSourceVoltage] = useState(50);
+  const [sourceVoltage, setSourceVoltage] = useState(0);
   const [powerOn, setPowerOn] = useState(false);
   const [rheostatOhms, setRheostatOhms] = useState(100);
   const [practiceMode, setPracticeMode] = useState(false);
@@ -78,6 +78,8 @@ export default function App() {
 
   const [selectedTerminal, setSelectedTerminal] = useState(null);
   const [hoveredWireId, setHoveredWireId] = useState(null);
+  const [hoveredStep, setHoveredStep] = useState(null);
+  const [oscMode, setOscMode] = useState('xy');
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -85,6 +87,7 @@ export default function App() {
         setSelectedTerminal(null);
         setVerificationResult(null);
         setFocusedMeterId(null);
+        setHoveredStep(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -103,11 +106,12 @@ export default function App() {
     setVariant(resolvedVar);
     setTrainerPositions(nextM.getDefaultPositions(resolvedVar));
     setTrainerWires([]);
-    setSourceVoltage(nextM.id === 'tp3_transfo_cc' || nextM.id === 'elt_transfo_dc' ? 0 : nextM.targetVoltage);
+    setSourceVoltage(0);
     setRheostatOhms(nextM.defaultRheostatOhms || 100);
     setPowerOn(false);
     setSelectedTerminal(null);
     setHoveredWireId(null);
+    setHoveredStep(null);
     setVerificationResult(null);
     setFocusedMeterId(null);
     setCustomCalibres({});
@@ -207,7 +211,13 @@ export default function App() {
 
   const handleAutoWire = useCallback(() => {
     setTrainerWires(montage.getAutoWires(variant).map((w) => ({ ...w })));
-    setSourceVoltage(montage.targetVoltage);
+    const autoU =
+      montage.category === 'elt_transfo_dc'
+        ? variant === 'R2'
+          ? 0.05
+          : 0.25
+        : montage.targetVoltage;
+    setSourceVoltage(autoU);
     setSelectedTerminal(null);
   }, [montage, variant]);
 
@@ -215,6 +225,7 @@ export default function App() {
     setActiveWires([]);
     setSelectedTerminal(null);
     setHoveredWireId(null);
+    setHoveredStep(null);
   }, [setActiveWires]);
 
   const handleResetPositions = useCallback(() => {
@@ -350,10 +361,16 @@ export default function App() {
 
   const handleTurnPowerOnFromOverlay = useCallback(() => {
     if (sourceVoltage <= 0 && montage.targetVoltage > 0) {
-      setSourceVoltage(montage.targetVoltage);
+      const targetU =
+        montage.category === 'elt_transfo_dc'
+          ? variant === 'R2'
+            ? 0.05
+            : 0.25
+          : montage.targetVoltage;
+      setSourceVoltage(targetU);
     }
     setPowerOn(true);
-  }, [sourceVoltage, montage.targetVoltage]);
+  }, [sourceVoltage, montage.targetVoltage, montage.category, variant]);
 
   const activeCulpritWireIds =
     activeTab === 'trainer' && verificationResult?.status === 'danger'
@@ -374,7 +391,7 @@ export default function App() {
         onChangeVariant={handleChangeVariant}
         onOpenSelector={() => setShowEntrySelector(true)}
         cameraMode={cameraMode}
-        onChangeCameraMode={setCameraMode}
+        onChangeCameraMode={(m) => { setFocusedMeterId(null); setCameraMode(m); }}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
       />
@@ -398,6 +415,8 @@ export default function App() {
             onSelectTerminal={handleSelectTerminal}
             hoveredWireId={hoveredWireId}
             onHoverWire={setHoveredWireId}
+            hoveredStep={activeTab === 'trainer' && !practiceMode ? hoveredStep : null}
+            oscMode={oscMode}
             onUnplugWire={handleUnplugWire}
             variacVoltage={sourceVoltage}
             variacPowerOn={powerOn}
@@ -439,7 +458,7 @@ export default function App() {
             activeWireColor={activeWireColor}
             onChangeWireColor={setActiveWireColor}
             cameraFocus={cameraFocus}
-            onChangeCameraFocus={setCameraFocus}
+            onChangeCameraFocus={(f) => { setFocusedMeterId(null); setCameraFocus(f); }}
             showLabels={showLabels}
             onToggleLabels={() => setShowLabels((s) => !s)}
             onClearWires={handleClearWires}
@@ -476,6 +495,10 @@ export default function App() {
                 onToggleManualCalibre={handleToggleManualCalibre}
                 focusedMeterId={focusedMeterId}
                 onFocusMeter={setFocusedMeterId}
+                hoveredStep={hoveredStep}
+                onHoverStep={setHoveredStep}
+                oscMode={oscMode}
+                onChangeOscMode={setOscMode}
                 validation={validation}
                 simulation={simulation}
               />

@@ -29,18 +29,23 @@ export function getMeterMaxCalibre(baseType) {
  * Physical USTHB electrical component parameters (50 Hz).
  */
 export const LAB_COMPONENT_PARAMS = {
-  R_mono: 100, // 100 Ohm rheostat
-  R_tri: 100, // 100 Ohm 3-phase rheostat (adjustable)
-  L_coil: { r: 45, L: 0.35 }, // PHYWE 3600sp: Z = 45 + j*110 Ohm
+  R_mono: 100, // 100 Ohm rheostat (TP1 Monophase)
+  R_tri: 33, // 33 Ohm 3-phase rheostat (TP1-ELT1.pdf II-2 & II-4)
+  L_coil: { r: 45, L: 0.35 }, // Bobine (L, r) N = 3000 spires: Z = 45 + j*110 Ohm
   C_cap: 8e-6, // 8 uF capacitor: Xc = -397.9 Ohm
   transformer: {
-    m: 24 / 220, // 220V / 24V step-down
-    Rf: 12000, // Core iron-loss resistance (Ohm) -> P10 ~ 4.0 W at 220V
+    Sn: 160, // 160 VA nameplate
+    U1n: 220, // 220 V~ primary
+    U2n: 24, // 24 V~ secondary
+    I1n: 160 / 220, // 0.727 A primary nominal
+    I2n: 160 / 24, // 6.667 A secondary nominal
+    m: 24 / 220, // 220V / 24V step-down (0.1091)
+    Rf: 12000, // Core iron-loss resistance (Ohm) -> P10 ~ 4.03 W at 220V
     Xm: 4500, // Magnetizing reactance (Ohm) -> I10 ~ 0.052 A at 220V
-    Req: 12, // Primary-referred short-circuit resistance (Ohm)
-    Xeq: 16, // Primary-referred short-circuit reactance (Ohm)
-    R1_dc: 6.5, // Primary winding DC resistance (Ohm)
-    R2_dc: 1.2, // Secondary winding DC resistance (Ohm)
+    Req: 6.5, // Primary-referred short-circuit resistance (R1 + R2/m^2 = 3.5 + 3.025 ≈ 6.5 Ohm)
+    Xeq: 8.5, // Primary-referred short-circuit reactance (Z1 = 10.70 Ohm -> I2n = 6.67 A at U1cc = 7.8 V)
+    R1_dc: 3.5, // Primary winding DC resistance (Ohm)
+    R2_dc: 0.036, // Secondary winding DC resistance (Ohm) -> R2/m^2 = 3.025 Ohm
   },
   magneticCore: {
     n1: 300,
@@ -325,10 +330,20 @@ export function runComplexPhasorSolve({
     }
   }
 
+  let sourceCurrent = 0;
+  if (solved.ok) {
+    for (const [k, val] of solved.branchCurrents.entries()) {
+      if (k.startsWith('src:')) {
+        sourceCurrent = Math.max(sourceCurrent, cAbs(val));
+      }
+    }
+  }
+
   return {
     ok: solved.ok,
     meterReadings,
     loadMetrics,
+    sourceCurrent,
     getNode,
     uf,
   };
@@ -451,22 +466,40 @@ export function solveMontageCircuit({
     Q_meas = Math.sqrt(3) * wB;
     S_meas = Math.sqrt(3) * U_meas * I_meas;
     P_meas = Math.sqrt(Math.max(0, S_meas * S_meas - Q_meas * Q_meas));
+  } else if (montage.category === 'elt_transfo_dc') {
+    // Pure DC measurement: P = U * I, Q = 0, cos(phi) = 1
+    P_meas = U_meas * I_meas;
+    S_meas = P_meas;
+    Q_meas = 0;
   } else {
     P_meas = wmIds[0] ? solved.meterReadings[wmIds[0]]?.value || 0 : 0;
     S_meas = U_meas * I_meas;
-    Q_meas = Math.sqrt(Math.max(0, S_meas * S_meas - P_meas * P_meas));
+    // Signed reactive power Q = Im(V * conj(I)): Q > 0 inductive (L), Q < 0 capacitive (C)
+    const rawQ = wmIds[0] ? (solved.meterReadings[wmIds[0]]?.Q || 0) : 0;
+    Q_meas = Math.abs(rawQ) < 0.02 ? 0 : rawQ;
   }
 
   const oscReading = solved.meterReadings.oscilloscope || null;
   const mc = LAB_COMPONENT_PARAMS.magneticCore;
   const oscActive = Boolean(powerOn && rawU > 0 && oscReading && oscReading.vx > 0.05 && oscReading.vy > 0.02);
+  const vxPeak = oscReading ? oscReading.vx * Math.SQRT2 : 0;
+  const vyPeak = oscReading ? oscReading.vy * Math.SQRT2 : 0;
+  const Hmax = oscReading ? (mc.n1 / (mc.r_shunt * (mc.l_cm / 100))) * vxPeak : 0;
+  const Bmax = oscReading ? ((mc.R_int * LAB_COMPONENT_PARAMS.C_cap) / (mc.n2 * (mc.s_cm2 * 1e-4))) * vyPeak : 0;
+  const volumeCm3 = mc.s_cm2 * mc.l_cm; // 285.6 cm^3
+  // Hysteresis loss Ph = W_T * f = (W_spec * V_m3) * 50 Hz (typical silicon-steel loop area factor ~0.42 * 4 * Hc_rel)
+  const Ph = oscActive ? (0.42 * Hmax * Bmax * (volumeCm3 * 1e-6) * 50) : 0;
   const oscilloscopeData = oscReading
     ? {
         active: oscActive,
         vx: oscReading.vx,
         vy: oscReading.vy,
-        Hmax: (mc.n1 / (mc.r_shunt * (mc.l_cm / 100))) * oscReading.vx * Math.SQRT2,
-        Bmax: ((mc.R_int * LAB_COMPONENT_PARAMS.C_cap) / (mc.n2 * (mc.s_cm2 * 1e-4))) * oscReading.vy * Math.SQRT2,
+        vxPeak,
+        vyPeak,
+        Hmax,
+        Bmax,
+        volumeCm3,
+        Ph,
       }
     : null;
 

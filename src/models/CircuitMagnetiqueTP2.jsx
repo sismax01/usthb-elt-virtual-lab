@@ -250,7 +250,7 @@ export default function CircuitMagnetiqueTP2({
     []
   );
   const rcTex = useMemo(
-    () => createResistorBoxFaceTexture('INTÉGRATEUR RC', 'R = 10 kΩ  /  C', '#15803d', true),
+    () => createResistorBoxFaceTexture('RÉSISTANCE R', 'R = 10 kΩ', '#15803d', false),
     []
   );
   const baseLabelTex = useMemo(() => createBaseplateLabelTexture(), []);
@@ -377,11 +377,7 @@ export default function CircuitMagnetiqueTP2({
           <planeGeometry args={[0.118, 0.074]} />
           <meshStandardMaterial map={rcTex} roughness={0.4} />
         </mesh>
-        {/* Visible film capacitor accent mounted on the rear of the RC box */}
-        <mesh position={[0.036, 0.028, -0.024]}>
-          <boxGeometry args={[0.022, 0.012, 0.01]} />
-          <meshStandardMaterial color="#0284c7" roughness={0.35} />
-        </mesh>
+
       </group>
 
       {/* Interactive banana terminals (P1, P2, S1, S2, r_in, r_out, R_in, R_out) */}

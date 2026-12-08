@@ -6,11 +6,13 @@ import * as THREE from 'three';
 import LabBenchEnvironment from './LabBenchEnvironment.jsx';
 import DraggableInstrument from './DraggableInstrument.jsx';
 import InstrumentRenderer from './InstrumentRenderer.jsx';
-import BananaCable, { PreviewCable } from './BananaCable.jsx';
+import BananaCable, { GuideArc, PreviewCable } from './BananaCable.jsx';
+import { HighlightTerminalContext } from './TerminalSocket.jsx';
 
 import {
   formatTerminalName,
   getCatalogSpec,
+  getTerminalExitNormal,
   getTerminalWorldPosition,
 } from '../montages/instrumentCatalog.js';
 
@@ -40,7 +42,7 @@ function CameraRig({
   useEffect(() => {
     if (focusedMeterPos) {
       const [mx, , mz] = focusedMeterPos;
-      desiredPos.current.set(mx, 0.34, mz + 0.17);
+      desiredPos.current.set(mx, 0.36, mz + 0.28);
       desiredTarget.current.set(mx, 0.04, mz - 0.02);
     } else {
       const isPortrait = size.width < size.height;
@@ -61,7 +63,7 @@ function CameraRig({
 
   useFrame((_, delta) => {
     if (!isTransitioningRef.current) return;
-    const t = Math.min(1, delta * 10);
+    const t = Math.min(1, Math.min(delta, 0.05) * 10);
     camera.position.lerp(desiredPos.current, t);
     if (controlsRef.current) {
       controlsRef.current.target.lerp(desiredTarget.current, t);
@@ -99,6 +101,8 @@ export default function LabScene({
   onSelectTerminal,
   hoveredWireId,
   onHoverWire,
+  hoveredStep = null,
+  oscMode = 'xy',
   onUnplugWire,
   variacVoltage,
   variacPowerOn,
@@ -231,6 +235,7 @@ export default function LabScene({
 
       <LabBenchEnvironment breakerTripped={Boolean(simulation?.breakerTripped)} />
 
+      <HighlightTerminalContext.Provider value={hoveredStep}>
       {activeInstrumentIds.map((instanceId) => {
         const spec = getCatalogSpec(instanceId);
         if (!spec) return null;
@@ -256,11 +261,13 @@ export default function LabScene({
               onToggleVariacPower={onToggleVariacPower}
               rheostatOhms={rheostatOhms}
               simulation={simulation}
+              oscMode={oscMode}
               onZoomInstrument={onZoomInstrument}
             />
           </DraggableInstrument>
         );
       })}
+      </HighlightTerminalContext.Provider>
 
       {/* Plugged Orthogonal 4mm Banana Cables with active trace & culprit fault highlight */}
       {wires.map((wire, idx) => {
@@ -268,6 +275,8 @@ export default function LabScene({
         const [toInst, toTerm] = wire.to.split(':');
         const fromPos = getTerminalWorldPosition(fromInst, fromTerm, instrumentPositions);
         const toPos = getTerminalWorldPosition(toInst, toTerm, instrumentPositions);
+        const fromNormal = getTerminalExitNormal(fromInst);
+        const toNormal = getTerminalExitNormal(toInst);
         const { fromStack, toStack } = wireStacks[idx] || { fromStack: 0, toStack: 0 };
         const label = `${formatTerminalName(wire.from)} ⟷ ${formatTerminalName(wire.to)}`;
         const isCulprit = culpritWireIds.includes(wire.id);
@@ -278,6 +287,8 @@ export default function LabScene({
             label={label}
             fromPos={fromPos}
             toPos={toPos}
+            fromNormal={fromNormal}
+            toNormal={toNormal}
             fromStack={fromStack}
             toStack={toStack}
             obstacles={obstacles}
@@ -292,6 +303,14 @@ export default function LabScene({
           />
         );
       })}
+
+      {hoveredStep && hoveredStep.from && hoveredStep.to && (() => {
+        const [fInst, fTerm] = hoveredStep.from.split(':');
+        const [tInst, tTerm] = hoveredStep.to.split(':');
+        const fPos = getTerminalWorldPosition(fInst, fTerm, instrumentPositions);
+        const tPos = getTerminalWorldPosition(tInst, tTerm, instrumentPositions);
+        return <GuideArc fromPos={fPos} toPos={tPos} color={hoveredStep.color || '#38bdf8'} />;
+      })()}
 
       {selectedTerminal && selectedTerminalPos && (
         <PreviewCable

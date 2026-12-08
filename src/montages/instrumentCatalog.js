@@ -224,10 +224,10 @@ export const INSTRUMENT_CATALOG = {
   bobine_3600: {
     id: 'bobine_3600',
     modelCode: '12',
-    name: 'Bobine PHYWE 3600 spires (06516)',
-    shortName: 'Bobine 3600sp',
+    name: 'Bobine Inductance (L, r) — 3000 spires',
+    shortName: 'Bobine 3000sp',
     category: 'load',
-    specs: 'Inductance PHYWE • N = 3600 spires • (L, r)',
+    specs: 'Inductance TP1 • N = 3000 spires • (L, r)',
     footprint: { width: 0.14, depth: 0.12 },
     defaultPosition: [0.36, 0, -0.14],
     terminals: [
@@ -315,4 +315,22 @@ export function formatTerminalName(fullId) {
   const term = spec.terminals.find((t) => t.id === termId);
   const suffix = instId.includes('#') ? ` #${instId.split('#')[1]}` : '';
   return `${spec.shortName}${suffix} (${term ? term.shortLabel : termId})`;
+}
+
+const FRONT_PANEL_MODELS = new Set([
+  'alim_dc_variable',
+  'bobine_1200',
+  'bobine_3600',
+  'oscilloscope',
+  'rheostat_blanc',
+  'source_ac_monophase',
+  'source_ac_triphase',
+  'transformateur_mono',
+  'variac',
+]);
+
+export function getTerminalExitNormal(instanceId) {
+  if (!instanceId) return [0, 1, 0];
+  const baseType = instanceId.split('#')[0];
+  return FRONT_PANEL_MODELS.has(baseType) ? [0, 0, 1] : [0, 1, 0];
 }
