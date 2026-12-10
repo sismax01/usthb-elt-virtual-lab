@@ -227,7 +227,13 @@ export default function App() {
           : 0.25
         : montage.targetVoltage;
     setSourceVoltage(autoU);
+    setRheostatOhms(montage.defaultRheostatOhms || 100);
+    setManualCalibre(false);
+    setCustomCalibres({});
+    setPowerOn(true);
     setSelectedTerminal(null);
+    setHoveredWireId(null);
+    setHoveredStep(null);
   }, [montage, variant]);
 
   const handleClearWires = useCallback(() => {
@@ -429,6 +435,7 @@ export default function App() {
             oscMode={oscMode}
             onUnplugWire={handleUnplugWire}
             variacVoltage={sourceVoltage}
+            maxVoltage={montage.maxVoltage || 250}
             variacPowerOn={powerOn}
             onToggleVariacPower={handleTogglePower}
             rheostatOhms={rheostatOhms}
@@ -457,6 +464,9 @@ export default function App() {
             <MeterZoomHUD
               meterId={focusedMeterId}
               meterStatus={simulation.meterStatuses?.[focusedMeterId]}
+              powerOn={powerOn}
+              sourceVoltage={sourceVoltage}
+              onTogglePower={handleTogglePower}
               manualCalibre={manualCalibre}
               onSelectCalibre={handleSelectCalibre}
               onEnableManualCalibre={enableManualCalibreWithMaxDefaults}

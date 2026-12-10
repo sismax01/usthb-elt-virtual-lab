@@ -93,15 +93,15 @@ export default function AmmeterMCP301({
         ]}
       >
         <mesh>
-          <cylinderGeometry args={[0.029, 0.031, 0.014, 18]} />
+          <cylinderGeometry args={[0.021, 0.023, 0.012, 18]} />
           <meshStandardMaterial color="#111315" roughness={0.45} />
         </mesh>
-        <mesh position={[0, 0.008, 0]}>
-          <boxGeometry args={[0.008, 0.012, 0.052]} />
+        <mesh position={[0, 0.007, 0]}>
+          <boxGeometry args={[0.007, 0.010, 0.040]} />
           <meshStandardMaterial color="#1f2937" roughness={0.4} />
         </mesh>
-        <mesh position={[0, 0.0145, -0.02]}>
-          <boxGeometry args={[0.004, 0.002, 0.009]} />
+        <mesh position={[0, 0.0125, -0.016]}>
+          <boxGeometry args={[0.0036, 0.002, 0.008]} />
           <meshLambertMaterial color="#f8fafc" />
         </mesh>
       </group>

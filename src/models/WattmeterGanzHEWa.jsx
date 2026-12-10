@@ -52,10 +52,11 @@ function createGanzDialTexture() {
   if (typeof document === 'undefined') return null;
 
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 384;
+  canvas.width = 1024;
+  canvas.height = 768;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
+  ctx.scale(2, 2);
 
   // Off-white matte dial paper matching GANZ HEWa photo
   ctx.fillStyle = '#eceee9';
@@ -195,7 +196,7 @@ function createGanzDialTexture() {
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = 16;
   return texture;
 }
 
@@ -255,7 +256,7 @@ function createGanzTopPanelTexture() {
   // Right V voltage selector markings (150, 300, 450)
   ctx.fillStyle = '#1b1f23';
   ctx.font = 'bold 20px Arial, sans-serif';
-  ctx.fillText('V', 392, 26);
+  ctx.fillText('V', 392, 20);
   ctx.textAlign = 'left';
   ctx.font = 'bold 16px Arial, sans-serif';
   const vMarks = [
@@ -265,8 +266,8 @@ function createGanzTopPanelTexture() {
   ];
   vMarks.forEach(({ label, y }) => {
     ctx.beginPath();
-    ctx.moveTo(436, y);
-    ctx.lineTo(458, y);
+    ctx.moveTo(446, y);
+    ctx.lineTo(460, y);
     ctx.lineWidth = 2.5;
     ctx.stroke();
     ctx.fillText(label, 464, y);
@@ -382,33 +383,33 @@ export default function WattmeterGanzHEWa({
       </group>
 
       {/* Left current range selector knob (2,5A / 5A) */}
-      <group position={[-0.042, 0.071, -0.088]} rotation={[0, typeof calibre === 'object' && calibre?.cI === 5 ? -0.20 : 0.24, 0]}>
+      <group position={[-0.042, 0.069, -0.088]} rotation={[0, typeof calibre === 'object' && calibre?.cI === 5 ? -0.20 : 0.24, 0]}>
         <mesh>
-          <cylinderGeometry args={[0.0155, 0.0175, 0.024, 16]} />
+          <cylinderGeometry args={[0.0125, 0.014, 0.020, 16]} />
           <meshStandardMaterial color="#1f2328" roughness={0.44} />
         </mesh>
-        <mesh position={[0, 0.0126, 0]}>
-          <cylinderGeometry args={[0.012, 0.012, 0.0024, 14]} />
+        <mesh position={[0, 0.0105, 0]}>
+          <cylinderGeometry args={[0.010, 0.010, 0.0022, 14]} />
           <meshLambertMaterial color="#9ca3af" />
         </mesh>
-        <mesh position={[0, 0.001, -0.013]}>
-          <boxGeometry args={[0.0055, 0.018, 0.014]} />
+        <mesh position={[0, 0.001, -0.011]}>
+          <boxGeometry args={[0.005, 0.016, 0.011]} />
           <meshStandardMaterial color="#181b1f" roughness={0.44} />
         </mesh>
       </group>
 
       {/* Right voltage range selector knob (150V / 300V / 450V) */}
-      <group position={[0.056, 0.071, -0.088]} rotation={[0, typeof calibre === 'object' && calibre?.cU === 450 ? -2.39 : typeof calibre === 'object' && calibre?.cU === 300 ? -1.99 : -1.39, 0]}>
+      <group position={[0.056, 0.069, -0.088]} rotation={[0, typeof calibre === 'object' && calibre?.cU === 450 ? -2.39 : typeof calibre === 'object' && calibre?.cU === 300 ? -1.99 : -1.39, 0]}>
         <mesh>
-          <cylinderGeometry args={[0.0155, 0.0175, 0.024, 16]} />
+          <cylinderGeometry args={[0.0125, 0.014, 0.020, 16]} />
           <meshStandardMaterial color="#1f2328" roughness={0.44} />
         </mesh>
-        <mesh position={[0, 0.0126, 0]}>
-          <cylinderGeometry args={[0.012, 0.012, 0.0024, 14]} />
+        <mesh position={[0, 0.0105, 0]}>
+          <cylinderGeometry args={[0.010, 0.010, 0.0022, 14]} />
           <meshLambertMaterial color="#9ca3af" />
         </mesh>
-        <mesh position={[0, 0.001, -0.013]}>
-          <boxGeometry args={[0.0055, 0.018, 0.014]} />
+        <mesh position={[0, 0.001, -0.011]}>
+          <boxGeometry args={[0.005, 0.016, 0.011]} />
           <meshStandardMaterial color="#181b1f" roughness={0.44} />
         </mesh>
       </group>

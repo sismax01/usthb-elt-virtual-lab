@@ -21,7 +21,8 @@ export default function VariacLanglois({
 
   useFrame((state, delta) => {
     if (!knobRef.current) return;
-    const targetRotY = -(voltage / 250) * (Math.PI * 1.7);
+    const frac = Math.max(0, Math.min(1, (Number(voltage) || 0) / 250));
+    const targetRotY = -Math.PI * 0.15 - frac * (Math.PI * 1.7);
     const diff = targetRotY - knobRef.current.rotation.y;
     if (Math.abs(diff) > 0.001) {
       state.invalidate();
@@ -50,7 +51,7 @@ export default function VariacLanglois({
       </mesh>
 
       {/* Interactive fluted beige/taupe rotary Variac knob */}
-      <group ref={knobRef} position={[0, 0.186, -0.01]}>
+      <group ref={knobRef} position={[0, 0.186, -0.01]} rotation={[0, -Math.PI * 0.15, 0]}>
         <mesh position={[0, 0.004, 0]}>
           <cylinderGeometry args={[0.056, 0.058, 0.008, 24]} />
           <meshLambertMaterial color="#d2ccc0" />
@@ -59,7 +60,7 @@ export default function VariacLanglois({
           <cylinderGeometry args={[0.047, 0.049, 0.036, 20]} />
           <meshLambertMaterial color="#c4beae" />
         </mesh>
-        <mesh position={[0, 0.009, 0.05]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh position={[0, 0.009, 0.05]} rotation={[Math.PI / 2, 0, 0]}>
           <coneGeometry args={[0.006, 0.012, 3]} />
           <meshLambertMaterial color="#dc2626" />
         </mesh>

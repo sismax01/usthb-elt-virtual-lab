@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import TerminalSocket from './TerminalSocket.jsx';
 
 export const ALIM_DC_VARIABLE_SPEC = {
@@ -191,15 +192,7 @@ function createVoltmeterTexture() {
   ctx.fillText('V', cx, h * 0.68);
   ctx.fillRect(cx - 10, h * 0.76, 20, 2.5);
 
-  // Needle at zero
-  ctx.strokeStyle = '#111827';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(startA) * (outerR + 8), cy + Math.sin(startA) * (outerR + 8));
-  ctx.stroke();
-
-  // Pivot cover
+  // Pivot cover (needle is rendered as a live 3D mesh)
   ctx.fillStyle = '#374151';
   ctx.beginPath();
   ctx.arc(cx, h - 6, 16, Math.PI, 0);
@@ -246,11 +239,22 @@ function createTopPerfTexture() {
 
 export default function AlimDCVariable({
   instrumentId = ALIM_DC_VARIABLE_SPEC.id,
+  voltage = 0,
+  maxVoltage = 5,
+  current = 0,
+  powerOn = false,
+  overloaded = false,
+  onTogglePower,
   selectedTerminal,
   onSelectTerminal,
   onHoverTerminal,
   showLabels = false,
 }) {
+  const needleRef = useRef();
+  const coarseKnobRef = useRef();
+  const adjustKnobRef = useRef();
+  const currentKnobRef = useRef();
+
   const panelTex = useMemo(() => createFrontPanelTexture(), []);
   const meterTex = useMemo(() => createVoltmeterTexture(), []);
   const topTex = useMemo(() => createTopPerfTexture(), []);
@@ -263,6 +267,55 @@ export default function AlimDCVariable({
     };
   }, [panelTex, meterTex, topTex]);
 
+  useFrame((state, delta) => {
+    let dirty = false;
+    const step = Math.min(1, delta * 10);
+
+    // 1. Analog voltmeter 3D needle (uses 0-10V lower scale when maxVoltage <= 10, else 0-50V)
+    if (needleRef.current) {
+      const fullScale = maxVoltage <= 10 ? 10 : 50;
+      const frac = powerOn ? Math.max(0, Math.min(1.04, voltage / fullScale)) : 0;
+      const cAng = (0.5 - frac) * (Math.PI * 0.52);
+      const targetZ = Math.atan2(Math.sin(cAng) * 1.015, Math.cos(cAng));
+      const diff = targetZ - needleRef.current.rotation.z;
+      if (Math.abs(diff) > 0.001) {
+        needleRef.current.rotation.z += diff * step;
+        dirty = true;
+      }
+    }
+
+    // 2. COARSE / ADJUST / CURRENT rotary knobs
+    const vFrac = Math.max(0, Math.min(1, voltage / (maxVoltage > 0 ? maxVoltage : 5)));
+    if (coarseKnobRef.current) {
+      const targetZ = 2.2 - vFrac * 4.4;
+      const diff = targetZ - coarseKnobRef.current.rotation.z;
+      if (Math.abs(diff) > 0.001) {
+        coarseKnobRef.current.rotation.z += diff * step;
+        dirty = true;
+      }
+    }
+    if (adjustKnobRef.current) {
+      const fineFrac = (voltage % 1) / 1;
+      const targetZ = 2.0 - fineFrac * 4.0;
+      const diff = targetZ - adjustKnobRef.current.rotation.z;
+      if (Math.abs(diff) > 0.001) {
+        adjustKnobRef.current.rotation.z += diff * step;
+        dirty = true;
+      }
+    }
+    if (currentKnobRef.current) {
+      const iFrac = Math.max(0, Math.min(1, current / 3));
+      const targetZ = 1.6 - iFrac * 3.2;
+      const diff = targetZ - currentKnobRef.current.rotation.z;
+      if (Math.abs(diff) > 0.001) {
+        currentKnobRef.current.rotation.z += diff * step;
+        dirty = true;
+      }
+    }
+
+    if (dirty) state.invalidate();
+  });
+
   const footPositions = [
     [-0.088, 0.004, -0.095],
     [0.088, 0.004, -0.095],
@@ -270,12 +323,16 @@ export default function AlimDCVariable({
     [0.088, 0.004, 0.095],
   ];
 
-  const knobXPositions = [-0.076, -0.042, -0.008];
+  const knobs = [
+    { x: -0.076, ref: coarseKnobRef },
+    { x: -0.042, ref: adjustKnobRef },
+    { x: -0.008, ref: currentKnobRef },
+  ];
 
   const leds = [
-    { y: 0.105, color: '#dc2626' }, // Red
-    { y: 0.093, color: '#16a34a' }, // Green
-    { y: 0.081, color: '#eab308' }, // Yellow
+    { y: 0.105, color: '#dc2626', active: Boolean(overloaded), emissive: '#ef4444', intensity: 1.5 },
+    { y: 0.093, color: '#16a34a', active: Boolean(powerOn), emissive: '#22c55e', intensity: 1.3 },
+    { y: 0.081, color: '#eab308', active: Boolean(powerOn && voltage > 0), emissive: '#facc15', intensity: 1.0 },
   ];
 
   return (
@@ -306,7 +363,7 @@ export default function AlimDCVariable({
         <meshLambertMaterial map={panelTex || undefined} />
       </mesh>
 
-      {/* Top-Left Analog Voltmeter (0-50V) */}
+      {/* Top-Left Analog Voltmeter (0-50V / 0-10V) with live 3D needle */}
       <group position={[-0.052, 0.098, 0.123]}>
         <mesh>
           <boxGeometry args={[0.064, 0.040, 0.006]} />
@@ -316,23 +373,43 @@ export default function AlimDCVariable({
           <planeGeometry args={[0.058, 0.035]} />
           <meshLambertMaterial map={meterTex || undefined} />
         </mesh>
+        <group ref={needleRef} position={[0, -0.0182, 0.0046]} rotation={[0, 0, 0.82]}>
+          <mesh position={[0, 0.0135, 0]}>
+            <boxGeometry args={[0.0011, 0.027, 0.0008]} />
+            <meshLambertMaterial color="#111827" />
+          </mesh>
+        </group>
       </group>
 
-      {/* Top-Right Metallic Toggle Power Switch */}
-      <group position={[0.058, 0.093, 0.121]}>
-        {/* Hex nut / collar */}
+      {/* Top-Right Metallic Toggle Power Switch (clickable I/O) */}
+      <group
+        position={[0.058, 0.093, 0.121]}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (onTogglePower) onTogglePower();
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          document.body.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          document.body.style.cursor = 'auto';
+        }}
+      >
         <mesh position={[0, 0, 0.003]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.0065, 0.007, 0.005, 12]} />
           <meshStandardMaterial color="#d1d5db" metalness={0.85} roughness={0.22} />
         </mesh>
-        {/* Chrome toggle bat angled slightly downward */}
-        <mesh position={[0, -0.002, 0.011]} rotation={[Math.PI / 2 + 0.35, 0, 0]}>
+        <mesh
+          position={[0, powerOn ? 0.002 : -0.002, 0.011]}
+          rotation={[Math.PI / 2 + (powerOn ? -0.35 : 0.35), 0, 0]}
+        >
           <cylinderGeometry args={[0.0024, 0.0018, 0.016, 12]} />
           <meshStandardMaterial color="#e5e7eb" metalness={0.9} roughness={0.18} />
         </mesh>
       </group>
 
-      {/* 3 Vertical Indicator LEDs (Red, Green, Yellow) */}
+      {/* 3 Vertical Indicator LEDs (LIM Red, Power Green, Output Yellow) */}
       {leds.map((led, idx) => (
         <group key={`led-${idx}`} position={[0.078, led.y, 0.121]}>
           <mesh rotation={[Math.PI / 2, 0, 0]}>
@@ -341,20 +418,24 @@ export default function AlimDCVariable({
           </mesh>
           <mesh position={[0, 0, 0.0025]}>
             <sphereGeometry args={[0.0028, 12, 12]} />
-            <meshLambertMaterial color={led.color} />
+            <meshLambertMaterial
+              color={led.color}
+              emissive={led.active ? led.emissive : '#000000'}
+              emissiveIntensity={led.active ? led.intensity : 0}
+            />
           </mesh>
         </group>
       ))}
 
-      {/* 3 Knurled Grey Rotary Adjustment Knobs (bottom-left to center) */}
-      {knobXPositions.map((kx, idx) => (
-        <group key={`knob-${idx}`} position={[kx, 0.032, 0.121]}>
+      {/* 3 Knurled Grey Rotary Adjustment Knobs (live rotation) */}
+      {knobs.map((k, idx) => (
+        <group key={`knob-${idx}`} ref={k.ref} position={[k.x, 0.032, 0.121]} rotation={[0, 0, 2.2]}>
           <mesh position={[0, 0, 0.009]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.0115, 0.0125, 0.018, 16]} />
             <meshLambertMaterial color="#585d61" />
           </mesh>
-          {/* White indicator line */}
-          <mesh position={[-0.005, -0.006, 0.0182]} rotation={[0, 0, -0.65]}>
+          {/* White indicator line pointing +Y at rotZ = 0 */}
+          <mesh position={[0, 0.006, 0.0182]}>
             <boxGeometry args={[0.0018, 0.008, 0.001]} />
             <meshLambertMaterial color="#f8fafc" />
           </mesh>

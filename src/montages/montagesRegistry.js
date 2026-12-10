@@ -124,6 +124,11 @@ export const MONTAGES_BY_ID = {
     maxVoltage: 250,
     voltagePresets: [0, 25, 50, 100],
     meterRanges: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 1, cU: 60 } },
+    meterRangesByVariant: {
+      R: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 1, cU: 60 } },
+      L: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 0.5, cU: 60 } },
+      C: { voltmeter: 75, ammeter: 0.3, wattmeter: { cI: 0.5, cU: 60 } },
+    },
     formulaSet: 'mono',
     getInstruments(variant = 'R') {
       const m = LOAD_TO_MODEL[variant] || LOAD_TO_MODEL.R;
@@ -185,6 +190,12 @@ export const MONTAGES_BY_ID = {
     maxVoltage: 250,
     voltagePresets: [0, 25, 50, 100],
     meterRanges: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 1, cU: 60 } },
+    meterRangesByVariant: {
+      RL: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 0.5, cU: 60 } },
+      RC: { voltmeter: 75, ammeter: 0.3, wattmeter: { cI: 0.5, cU: 60 } },
+      LC: { voltmeter: 75, ammeter: 0.3, wattmeter: { cI: 0.5, cU: 60 } },
+      RLC: { voltmeter: 75, ammeter: 0.3, wattmeter: { cI: 0.5, cU: 60 } },
+    },
     formulaSet: 'mono',
     getInstruments(variant = 'RL') {
       const letters = parseLoadLetters(variant);
@@ -250,6 +261,12 @@ export const MONTAGES_BY_ID = {
     maxVoltage: 250,
     voltagePresets: [0, 25, 50, 100],
     meterRanges: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 1, cU: 60 } },
+    meterRangesByVariant: {
+      RL: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 1, cU: 60 } },
+      RC: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 1, cU: 60 } },
+      LC: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 0.5, cU: 60 } },
+      RLC: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 1, cU: 60 } },
+    },
     formulaSet: 'mono',
     getInstruments(variant = 'RL') {
       const letters = parseLoadLetters(variant);

@@ -111,7 +111,7 @@ export function getVariacPlaqueTexture() {
 }
 
 export function getAmmeterDialTexture() {
-  return getCachedTexture('ammeter-ms301-dial-real-v2', 1024, 640, (ctx, w, h) => {
+  return getCachedTexture('ammeter-ms301-dial-real-v3', 1024, 640, (ctx, w, h) => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
 
@@ -215,24 +215,24 @@ export function getAmmeterDialTexture() {
     }
 
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 104px Inter, Arial, sans-serif';
+    ctx.font = 'bold 96px Inter, Arial, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('A', cx, h * 0.78);
+    ctx.fillText('A', cx, h * 0.72);
 
     ctx.fillStyle = '#334155';
-    ctx.font = 'bold 28px Inter, Arial, sans-serif';
-    ctx.fillText('MCP MS301 • 600V CAT III • DC 1.5 / AC 2.0', cx, h * 0.93);
+    ctx.font = 'bold 26px Inter, Arial, sans-serif';
+    ctx.fillText('MCP MS301 • 600V CAT III • DC 1.5 / AC 2.0', cx, h * 0.865);
   });
 }
 
 export function getAmmeterSwitchPanelTexture() {
-  return getCachedTexture('ammeter-ms301-panel-v1', 512, 384, (ctx, w, h) => {
+  return getCachedTexture('ammeter-ms301-panel-v2', 512, 384, (ctx, w, h) => {
     ctx.fillStyle = '#1c1e21';
     ctx.fillRect(0, 0, w, h);
 
     const cx = w / 2;
     const cy = h / 2;
-    const r = 138;
+    const r = 134;
     const acLabels = ['10mA', '30mA', '100mA', '300mA', '1A', '3A', '10A'];
 
     ctx.fillStyle = '#f87171';
@@ -253,14 +253,14 @@ export function getAmmeterSwitchPanelTexture() {
       ctx.strokeStyle = '#ef4444';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * 102, cy + Math.sin(ang) * 102);
-      ctx.lineTo(cx + Math.cos(ang) * 116, cy + Math.sin(ang) * 116);
+      ctx.moveTo(cx + Math.cos(ang) * 104, cy + Math.sin(ang) * 104);
+      ctx.lineTo(cx + Math.cos(ang) * 118, cy + Math.sin(ang) * 118);
       ctx.stroke();
 
       ctx.fillStyle = '#fecaca';
-      ctx.font = 'bold 20px Inter, Arial, sans-serif';
+      ctx.font = 'bold 18px Inter, Arial, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(lbl, tx - 8, ty);
+      ctx.fillText(lbl, tx, ty);
     });
 
     // Mirror DC ticks on left side for visual fidelity
@@ -273,14 +273,14 @@ export function getAmmeterSwitchPanelTexture() {
       ctx.strokeStyle = '#94a3b8';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * 102, cy + Math.sin(ang) * 102);
-      ctx.lineTo(cx + Math.cos(ang) * 116, cy + Math.sin(ang) * 116);
+      ctx.moveTo(cx + Math.cos(ang) * 104, cy + Math.sin(ang) * 104);
+      ctx.lineTo(cx + Math.cos(ang) * 118, cy + Math.sin(ang) * 118);
       ctx.stroke();
 
       ctx.fillStyle = '#cbd5e1';
       ctx.font = 'bold 18px Inter, Arial, sans-serif';
       ctx.textAlign = 'right';
-      ctx.fillText(lbl, tx + 8, ty);
+      ctx.fillText(lbl, tx, ty);
     });
 
     // Bottom MCP badge
@@ -299,7 +299,7 @@ export function getAmmeterSwitchPanelTexture() {
 }
 
 export function getVoltmeterDialTexture() {
-  return getCachedTexture('voltmeter-ganz-dial-real-v2', 1024, 680, (ctx, w, h) => {
+  return getCachedTexture('voltmeter-ganz-dial-real-v3', 1024, 680, (ctx, w, h) => {
     ctx.fillStyle = '#f8faf9';
     ctx.fillRect(0, 0, w, h);
 
@@ -342,7 +342,7 @@ export function getVoltmeterDialTexture() {
 
       if (major || val === 150) {
         ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 40px Inter, Arial, sans-serif';
+        ctx.font = 'bold 34px Inter, Arial, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(
@@ -430,7 +430,7 @@ export function getVoltmeterDialTexture() {
 }
 
 export function getVoltmeterSwitchPanelTexture() {
-  return getCachedTexture('voltmeter-ganz-panel-v1', 256, 512, (ctx, w, h) => {
+  return getCachedTexture('voltmeter-ganz-panel-v2', 256, 512, (ctx, w, h) => {
     ctx.fillStyle = '#e6e8ea';
     ctx.fillRect(0, 0, w, h);
 
@@ -455,15 +455,15 @@ export function getVoltmeterSwitchPanelTexture() {
       ctx.strokeStyle = '#334155';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(w - 72, y);
-      ctx.lineTo(w - 58, y);
+      ctx.moveTo(w - 62, y);
+      ctx.lineTo(w - 52, y);
       ctx.stroke();
     });
   });
 }
 
 export function getWattmeterDialTexture() {
-  return getCachedTexture('wattmeter-ms304-dial-real-v2', 1024, 640, (ctx, w, h) => {
+  return getCachedTexture('wattmeter-ms304-dial-real-v3', 1024, 640, (ctx, w, h) => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
 
@@ -526,24 +526,24 @@ export function getWattmeterDialTexture() {
     }
 
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 116px Inter, Arial, sans-serif';
+    ctx.font = 'bold 104px Inter, Arial, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('W', cx, h * 0.74);
+    ctx.fillText('W', cx, h * 0.70);
 
     ctx.fillStyle = '#334155';
-    ctx.font = 'bold 26px Inter, Arial, sans-serif';
-    ctx.fillText('MCP MS304 • 30W:×0.25 · 60W:×0.5 · 120W:×1 · 240W:×2 · 480W:×4', cx, h * 0.92);
+    ctx.font = 'bold 24px Inter, Arial, sans-serif';
+    ctx.fillText('MCP MS304 • 30W:×0.25 · 60W:×0.5 · 120W:×1 · 240W:×2 · 480W:×4', cx, h * 0.865);
   });
 }
 
 export function getWattmeterSwitchPanelTexture() {
-  return getCachedTexture('wattmeter-ms304-panel-v1', 512, 384, (ctx, w, h) => {
+  return getCachedTexture('wattmeter-ms304-panel-v2', 512, 384, (ctx, w, h) => {
     ctx.fillStyle = '#1b1d20';
     ctx.fillRect(0, 0, w, h);
 
     const cx = w / 2;
     const cy = h / 2 - 8;
-    const r = 132;
+    const r = 136;
     const volts = ['60V', '120V', '240V', '480V'];
 
     ctx.fillStyle = '#fbbf24';
@@ -561,14 +561,14 @@ export function getWattmeterSwitchPanelTexture() {
       ctx.strokeStyle = '#fbbf24';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * 98, cy + Math.sin(ang) * 98);
-      ctx.lineTo(cx + Math.cos(ang) * 114, cy + Math.sin(ang) * 114);
+      ctx.moveTo(cx + Math.cos(ang) * 100, cy + Math.sin(ang) * 100);
+      ctx.lineTo(cx + Math.cos(ang) * 115, cy + Math.sin(ang) * 115);
       ctx.stroke();
 
       ctx.fillStyle = '#fde68a';
-      ctx.font = 'bold 22px Inter, Arial, sans-serif';
+      ctx.font = 'bold 20px Inter, Arial, sans-serif';
       ctx.textAlign = 'right';
-      ctx.fillText(lbl, cx + Math.cos(ang) * (r + 4), cy + Math.sin(ang) * (r + 4));
+      ctx.fillText(lbl, cx + Math.cos(ang) * r, cy + Math.sin(ang) * r);
     });
 
     // Right arc: 1A x [60V, 120V, 240V, 480V] (bottom to top)
@@ -578,14 +578,14 @@ export function getWattmeterSwitchPanelTexture() {
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * 98, cy + Math.sin(ang) * 98);
-      ctx.lineTo(cx + Math.cos(ang) * 114, cy + Math.sin(ang) * 114);
+      ctx.moveTo(cx + Math.cos(ang) * 100, cy + Math.sin(ang) * 100);
+      ctx.lineTo(cx + Math.cos(ang) * 115, cy + Math.sin(ang) * 115);
       ctx.stroke();
 
       ctx.fillStyle = '#bae6fd';
-      ctx.font = 'bold 22px Inter, Arial, sans-serif';
+      ctx.font = 'bold 20px Inter, Arial, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(lbl, cx + Math.cos(ang) * (r + 4), cy + Math.sin(ang) * (r + 4));
+      ctx.fillText(lbl, cx + Math.cos(ang) * r, cy + Math.sin(ang) * r);
     });
 
     // Bottom MCP badge + MS304

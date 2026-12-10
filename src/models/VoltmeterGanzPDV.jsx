@@ -89,15 +89,15 @@ export default function VoltmeterGanzPDV({
         ]}
       >
         <mesh>
-          <cylinderGeometry args={[0.012, 0.0135, 0.022, 16]} />
+          <cylinderGeometry args={[0.010, 0.0115, 0.020, 16]} />
           <meshStandardMaterial color="#18181b" roughness={0.45} />
         </mesh>
-        <mesh position={[0, 0.0115, 0]}>
-          <cylinderGeometry args={[0.0095, 0.0095, 0.003, 14]} />
+        <mesh position={[0, 0.0105, 0]}>
+          <cylinderGeometry args={[0.008, 0.008, 0.0025, 14]} />
           <meshLambertMaterial color="#9ca3af" />
         </mesh>
-        <mesh position={[0, 0.002, -0.012]}>
-          <boxGeometry args={[0.005, 0.016, 0.012]} />
+        <mesh position={[0, 0.0015, -0.0095]}>
+          <boxGeometry args={[0.0045, 0.014, 0.010]} />
           <meshStandardMaterial color="#18181b" />
         </mesh>
       </group>

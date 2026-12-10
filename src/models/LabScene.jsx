@@ -25,7 +25,7 @@ const FOCUS_X = {
 /**
  * Demand-driven CameraRig:
  * - Auto-scales distance on portrait mobile screens (aspect < 1) so the full bench fits!
- * - Supports quick Gauche / Centre / Droite focus panning on mobile.
+ * - Offsets zoomed meter slightly to the right on desktop so the top-left MeterZoomHUD never overlaps the dial.
  * - Cancels transition immediately when user interacts with OrbitControls.
  */
 function CameraRig({
@@ -42,8 +42,9 @@ function CameraRig({
   useEffect(() => {
     if (focusedMeterPos) {
       const [mx, , mz] = focusedMeterPos;
-      desiredPos.current.set(mx, 0.36, mz + 0.28);
-      desiredTarget.current.set(mx, 0.04, mz - 0.02);
+      const dx = size.width >= 640 ? -0.072 : 0;
+      desiredPos.current.set(mx + dx, 0.48, mz + 0.26);
+      desiredTarget.current.set(mx + dx, 0.04, mz + 0.01);
     } else {
       const isPortrait = size.width < size.height;
       const fx = FOCUS_X[cameraFocus] ?? 0;
@@ -105,6 +106,7 @@ export default function LabScene({
   oscMode = 'xy',
   onUnplugWire,
   variacVoltage,
+  maxVoltage = 250,
   variacPowerOn,
   onToggleVariacPower,
   rheostatOhms,
@@ -255,6 +257,7 @@ export default function LabScene({
               onHoverTerminal={setHoveredTerminal}
               showLabels={showLabels}
               variacVoltage={variacVoltage}
+              maxVoltage={maxVoltage}
               variacPowerOn={variacPowerOn}
               onToggleVariacPower={onToggleVariacPower}
               rheostatOhms={rheostatOhms}

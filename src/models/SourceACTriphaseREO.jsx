@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import TerminalSocket from './TerminalSocket.jsx';
 
 export const SOURCE_AC_TRIPHASE_SPEC = {
@@ -89,7 +90,6 @@ function createFrontPanelTexture() {
   ctx.lineWidth = 4;
   ctx.strokeRect(4, 4, width - 8, height - 8);
 
-  // Helper to convert instrument local (x, y) to canvas (px, py)
   // Panel plane spans x in [-0.175, 0.175] (W=0.35), y in [0.018, 0.214] (H=0.196)
   const toX = (lx) => ((lx + 0.175) / 0.35) * width;
   const toY = (ly) => ((0.214 - ly) / 0.196) * height;
@@ -128,7 +128,6 @@ function createFrontPanelTexture() {
   const tickInner = 76;
   const tickOuter = 88;
   const labelRadius = 104;
-  // Arc from bottom-left (~125 deg) clockwise through top to bottom-right (~55 deg)
   const startDeg = 125;
   const sweepDeg = 270;
 
@@ -190,7 +189,7 @@ function createFrontPanelTexture() {
   return tex;
 }
 
-function createAnalogMeterTexture({ maxVal, labels, unit, needleFraction = 0.0 }) {
+function createAnalogMeterTexture({ labels, unit }) {
   if (typeof document === 'undefined') return null;
 
   const w = 320;
@@ -258,16 +257,6 @@ function createAnalogMeterTexture({ maxVal, labels, unit, needleFraction = 0.0 }
   ctx.fillText('~ 1.5', w * 0.14, h * 0.84);
   ctx.fillText('ams', w * 0.86, h * 0.84);
 
-  // Needle
-  const clamped = Math.max(0, Math.min(1, needleFraction));
-  const needleAngle = startAngle + clamped * (endAngle - startAngle);
-  ctx.strokeStyle = '#111827';
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(needleAngle) * (radius + 8), cy + Math.sin(needleAngle) * (radius + 8));
-  ctx.stroke();
-
   // Bottom zero-adjust pivot cap
   ctx.fillStyle = '#d1d5db';
   ctx.beginPath();
@@ -285,29 +274,35 @@ function createAnalogMeterTexture({ maxVal, labels, unit, needleFraction = 0.0 }
 
 export default function SourceACTriphaseREO({
   instrumentId = SOURCE_AC_TRIPHASE_SPEC.id,
+  voltage = 0,
+  maxVoltage = 120,
+  current = 0,
+  powerOn = false,
+  onTogglePower,
   selectedTerminal,
   onSelectTerminal,
   onHoverTerminal,
   showLabels = false,
 }) {
+  const knobRef = useRef();
+  const voltNeedleRef = useRef();
+  const ampNeedleRef = useRef();
+  const switchRef = useRef();
+
   const panelTex = useMemo(() => createFrontPanelTexture(), []);
   const voltMeterTex = useMemo(
     () =>
       createAnalogMeterTexture({
-        maxVal: 500,
         labels: [0, 100, 200, 300, 400, 500],
         unit: 'V',
-        needleFraction: 0,
       }),
     []
   );
   const ampMeterTex = useMemo(
     () =>
       createAnalogMeterTexture({
-        maxVal: 0.8,
         labels: [0, 0.2, 0.4, 0.6, 0.8],
         unit: 'A',
-        needleFraction: 0,
       }),
     []
   );
@@ -319,6 +314,59 @@ export default function SourceACTriphaseREO({
       if (ampMeterTex) ampMeterTex.dispose();
     };
   }, [panelTex, voltMeterTex, ampMeterTex]);
+
+  useFrame((state, delta) => {
+    let dirty = false;
+    const step = Math.min(1, delta * 10);
+
+    // 1. Central 0-100 voltage knob (startDeg=125 -> +145° from top, sweep=270° clockwise)
+    if (knobRef.current) {
+      const denom = maxVoltage > 0 ? maxVoltage : 400;
+      const frac = Math.max(0, Math.min(1, voltage / denom));
+      const targetKnobZ = ((145 - frac * 270) * Math.PI) / 180;
+      const diff = targetKnobZ - knobRef.current.rotation.z;
+      if (Math.abs(diff) > 0.001) {
+        knobRef.current.rotation.z += diff * step;
+        dirty = true;
+      }
+    }
+
+    // 2. Top-left 0-500V voltmeter 3D needle
+    if (voltNeedleRef.current) {
+      const vFrac = powerOn ? Math.max(0, Math.min(1.04, voltage / 500)) : 0;
+      const cAng = (0.5 - vFrac) * (Math.PI * 0.56);
+      const targetVZ = Math.atan2(Math.sin(cAng) * 1.098, Math.cos(cAng));
+      const diff = targetVZ - voltNeedleRef.current.rotation.z;
+      if (Math.abs(diff) > 0.001) {
+        voltNeedleRef.current.rotation.z += diff * step;
+        dirty = true;
+      }
+    }
+
+    // 3. Top-right 0-0.8A ammeter 3D needle
+    if (ampNeedleRef.current) {
+      const aFrac = powerOn ? Math.max(0, Math.min(1.04, current / 0.8)) : 0;
+      const cAng = (0.5 - aFrac) * (Math.PI * 0.56);
+      const targetAZ = Math.atan2(Math.sin(cAng) * 1.039, Math.cos(cAng));
+      const diff = targetAZ - ampNeedleRef.current.rotation.z;
+      if (Math.abs(diff) > 0.001) {
+        ampNeedleRef.current.rotation.z += diff * step;
+        dirty = true;
+      }
+    }
+
+    // 4. Bottom-left MAIN SWITCH rotary paddle (OFF = -0.35 rad, ON = +0.78 rad)
+    if (switchRef.current) {
+      const targetSwZ = powerOn ? 0.78 : -0.35;
+      const diff = targetSwZ - switchRef.current.rotation.z;
+      if (Math.abs(diff) > 0.001) {
+        switchRef.current.rotation.z += diff * step;
+        dirty = true;
+      }
+    }
+
+    if (dirty) state.invalidate();
+  });
 
   const footPositions = [
     [-0.155, 0.004, -0.095],
@@ -386,7 +434,7 @@ export default function SourceACTriphaseREO({
         </mesh>
       ))}
 
-      {/* Top-Left Analog Voltmeter (0-500V) */}
+      {/* Top-Left Analog Voltmeter (0-500V) with live 3D needle */}
       <group position={[-0.088, 0.156, 0.133]}>
         <mesh>
           <boxGeometry args={[0.082, 0.048, 0.008]} />
@@ -396,9 +444,15 @@ export default function SourceACTriphaseREO({
           <planeGeometry args={[0.074, 0.040]} />
           <meshLambertMaterial map={voltMeterTex || undefined} />
         </mesh>
+        <group ref={voltNeedleRef} position={[0, -0.0184, 0.0056]} rotation={[0, 0, 0.92]}>
+          <mesh position={[0, 0.0145, 0]}>
+            <boxGeometry args={[0.0012, 0.029, 0.0008]} />
+            <meshLambertMaterial color="#111827" />
+          </mesh>
+        </group>
       </group>
 
-      {/* Top-Right Analog Ammeter (0-0.8A) */}
+      {/* Top-Right Analog Ammeter (0-0.8A) with live 3D needle */}
       <group position={[0.105, 0.156, 0.133]}>
         <mesh>
           <boxGeometry args={[0.064, 0.040, 0.008]} />
@@ -408,10 +462,16 @@ export default function SourceACTriphaseREO({
           <planeGeometry args={[0.056, 0.032]} />
           <meshLambertMaterial map={ampMeterTex || undefined} />
         </mesh>
+        <group ref={ampNeedleRef} position={[0, -0.0147, 0.0056]} rotation={[0, 0, 0.89]}>
+          <mesh position={[0, 0.0115, 0]}>
+            <boxGeometry args={[0.0011, 0.023, 0.0008]} />
+            <meshLambertMaterial color="#111827" />
+          </mesh>
+        </group>
       </group>
 
-      {/* Central Large Black Fluted Voltage Adjustment Knob */}
-      <group position={[0.015, 0.108, 0.132]}>
+      {/* Central Large Black Fluted Voltage Adjustment Knob (live rotation) */}
+      <group ref={knobRef} position={[0.015, 0.108, 0.132]} rotation={[0, 0, (145 * Math.PI) / 180]}>
         {/* Lower skirt */}
         <mesh position={[0, 0, 0.008]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.025, 0.028, 0.016, 18]} />
@@ -427,34 +487,58 @@ export default function SourceACTriphaseREO({
           <cylinderGeometry args={[0.011, 0.011, 0.002, 16]} />
           <meshLambertMaterial color="#c8cdd2" />
         </mesh>
-        {/* White pointer bar on skirt */}
-        <mesh position={[-0.014, -0.018, 0.016]} rotation={[0, 0, -0.65]}>
+        {/* White pointer bar on skirt (pointing +Y at rotZ = 0) */}
+        <mesh position={[0, 0.021, 0.016]}>
           <boxGeometry args={[0.003, 0.012, 0.003]} />
           <meshLambertMaterial color="#f8fafc" />
         </mesh>
       </group>
 
-      {/* Bottom-Left Industrial Main Rotary Switch */}
-      <group position={[-0.095, 0.056, 0.133]}>
+      {/* Bottom-Left Industrial Main Rotary Switch (clickable ON/OFF) */}
+      <group
+        position={[-0.095, 0.056, 0.133]}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (onTogglePower) onTogglePower();
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          document.body.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          document.body.style.cursor = 'auto';
+        }}
+      >
         {/* Square black switch plate */}
         <mesh>
           <boxGeometry args={[0.052, 0.052, 0.008]} />
           <meshStandardMaterial color="#1f2328" roughness={0.45} />
+        </mesh>
+        {/* Power indicator LED on plate corner */}
+        <mesh position={[0.018, 0.018, 0.005]}>
+          <sphereGeometry args={[0.0032, 10, 10]} />
+          <meshLambertMaterial
+            color={powerOn ? '#22c55e' : '#374151'}
+            emissive={powerOn ? '#22c55e' : '#000000'}
+            emissiveIntensity={powerOn ? 1.3 : 0}
+          />
         </mesh>
         {/* Circular rotary hub */}
         <mesh position={[0, 0, 0.010]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.016, 0.018, 0.014, 16]} />
           <meshStandardMaterial color="#14171a" roughness={0.4} />
         </mesh>
-        {/* Paddle handle + light grey grip insert */}
-        <mesh position={[0.006, -0.006, 0.020]} rotation={[0, 0, -0.35]}>
-          <boxGeometry args={[0.030, 0.013, 0.016]} />
-          <meshStandardMaterial color="#181b1f" roughness={0.4} />
-        </mesh>
-        <mesh position={[0.008, -0.007, 0.0285]} rotation={[0, 0, -0.35]}>
-          <boxGeometry args={[0.022, 0.006, 0.002]} />
-          <meshLambertMaterial color="#d1d5db" />
-        </mesh>
+        {/* Rotating paddle handle */}
+        <group ref={switchRef} position={[0, 0, 0.020]} rotation={[0, 0, -0.35]}>
+          <mesh position={[0.006, 0, 0]}>
+            <boxGeometry args={[0.030, 0.013, 0.016]} />
+            <meshStandardMaterial color="#181b1f" roughness={0.4} />
+          </mesh>
+          <mesh position={[0.008, 0, 0.0085]}>
+            <boxGeometry args={[0.022, 0.006, 0.002]} />
+            <meshLambertMaterial color={powerOn ? '#ef4444' : '#d1d5db'} />
+          </mesh>
+        </group>
       </group>
 
       {/* Three Black Fuse Holders (F1.1, F1.2, F1.3) */}

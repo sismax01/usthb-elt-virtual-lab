@@ -20,7 +20,8 @@ import CircuitMagnetiqueTP2 from './CircuitMagnetiqueTP2.jsx';
 
 /**
  * Dynamic 3D instrument renderer mapping any catalog type (all 17 USTHB models)
- * to its React Three Fiber component, feeding per-instance live needle deflections!
+ * to its React Three Fiber component, feeding per-instance live needle deflections
+ * and live generator voltage / power / current states!
  */
 export default function InstrumentRenderer({
   instanceId,
@@ -29,6 +30,7 @@ export default function InstrumentRenderer({
   onHoverTerminal,
   showLabels,
   variacVoltage = 50,
+  maxVoltage = 250,
   variacPowerOn = true,
   onToggleVariacPower,
   rheostatOhms = 100,
@@ -39,6 +41,8 @@ export default function InstrumentRenderer({
   const baseType = instanceId.split('#')[0];
   const needleVal = simulation?.needles?.[instanceId] ?? 0;
   const activeCalibre = simulation?.meterStatuses?.[instanceId]?.calibre;
+  const liveCurrent = simulation?.I ?? 0;
+  const breakerTripped = Boolean(simulation?.breakerTripped);
 
   const commonProps = {
     instrumentId: instanceId,
@@ -50,9 +54,25 @@ export default function InstrumentRenderer({
 
   switch (baseType) {
     case 'source_ac_triphase':
-      return <SourceACTriphaseREO {...commonProps} />;
+      return (
+        <SourceACTriphaseREO
+          {...commonProps}
+          voltage={variacVoltage}
+          maxVoltage={maxVoltage}
+          current={liveCurrent}
+          powerOn={variacPowerOn}
+          onTogglePower={onToggleVariacPower}
+        />
+      );
     case 'source_ac_monophase':
-      return <SourceACMonophaseMCP {...commonProps} />;
+      return (
+        <SourceACMonophaseMCP
+          {...commonProps}
+          voltage={variacVoltage}
+          powerOn={variacPowerOn}
+          onTogglePower={onToggleVariacPower}
+        />
+      );
     case 'variac':
       return (
         <VariacLanglois
@@ -63,7 +83,17 @@ export default function InstrumentRenderer({
         />
       );
     case 'alim_dc_variable':
-      return <AlimDCVariable {...commonProps} />;
+      return (
+        <AlimDCVariable
+          {...commonProps}
+          voltage={variacVoltage}
+          maxVoltage={maxVoltage}
+          current={liveCurrent}
+          powerOn={variacPowerOn}
+          overloaded={breakerTripped}
+          onTogglePower={onToggleVariacPower}
+        />
+      );
     case 'ammeter':
       return <AmmeterMCP301 {...commonProps} needleValue={needleVal} calibre={activeCalibre} onZoomInstrument={onZoomInstrument} />;
     case 'voltmeter':

@@ -76,6 +76,12 @@ export default function ControlSidebar({
     .some((id) => id.startsWith('rheostat'));
 
   const meterEntries = Object.entries(simulation.meterReadings || {}).filter(([, m]) => m.type !== 'OSC');
+  const activeTargetVoltage =
+    montage.category === 'elt_transfo_dc'
+      ? variant === 'R2'
+        ? 0.05
+        : 0.25
+      : montage.targetVoltage;
 
   return (
     <aside className="w-full flex flex-col gap-2.5 p-3 text-slate-100">
@@ -206,7 +212,7 @@ export default function ControlSidebar({
                     : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
                 }`}
               >
-                {v === montage.targetVoltage ? `${v}V ★` : `${v}V`}
+                {Math.abs(v - activeTargetVoltage) < 1e-3 ? `${v}V ★` : `${v}V`}
               </button>
             ))}
           </div>

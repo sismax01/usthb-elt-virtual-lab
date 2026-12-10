@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import TerminalSocket from './TerminalSocket.jsx';
 
 export const SOURCE_AC_MONOPHASE_SPEC = {
@@ -100,7 +101,7 @@ function createFrontPanelTexture() {
   const tickMajor = 138;
   const labelR = 160;
 
-  // 0 at ~165 deg (lower-left), clockwise 295 deg to 250 at ~100 deg (bottom-left)
+  // 0 at 160 deg (lower-left), clockwise 295 deg to 250
   const startDeg = 160;
   const sweepDeg = 295;
   ctx.strokeStyle = '#111827';
@@ -168,11 +169,15 @@ function createTopVentTexture() {
 
 export default function SourceACMonophaseMCP({
   instrumentId = SOURCE_AC_MONOPHASE_SPEC.id,
+  voltage = 0,
+  powerOn = false,
+  onTogglePower,
   selectedTerminal,
   onSelectTerminal,
   onHoverTerminal,
   showLabels = false,
 }) {
+  const knobRef = useRef();
   const panelTex = useMemo(() => createFrontPanelTexture(), []);
   const topTex = useMemo(() => createTopVentTexture(), []);
 
@@ -182,6 +187,17 @@ export default function SourceACMonophaseMCP({
       if (topTex) topTex.dispose();
     };
   }, [panelTex, topTex]);
+
+  useFrame((state, delta) => {
+    if (!knobRef.current) return;
+    const frac = Math.max(0, Math.min(1, voltage / 250));
+    const targetRotZ = ((110 - frac * 295) * Math.PI) / 180;
+    const diff = targetRotZ - knobRef.current.rotation.z;
+    if (Math.abs(diff) > 0.001) {
+      knobRef.current.rotation.z += diff * Math.min(1, delta * 12);
+      state.invalidate();
+    }
+  });
 
   const footPositions = [
     [-0.092, 0.004, -0.076],
@@ -236,17 +252,14 @@ export default function SourceACMonophaseMCP({
 
       {/* White Recessed European Schuko AC Outlet (left-middle) */}
       <group position={[-0.064, 0.085, 0.109]}>
-        {/* Outer square white frame */}
         <mesh>
           <boxGeometry args={[0.056, 0.056, 0.010]} />
           <meshLambertMaterial color="#ecebe7" />
         </mesh>
-        {/* Recessed circular socket well */}
         <mesh position={[0, 0, 0.004]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.021, 0.021, 0.004, 18]} />
           <meshLambertMaterial color="#d4d4d0" />
         </mesh>
-        {/* Left & Right Schuko pin holes */}
         <mesh position={[-0.009, 0.001, 0.0062]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.0028, 0.0028, 0.002, 12]} />
           <meshStandardMaterial color="#171717" roughness={0.8} />
@@ -255,12 +268,10 @@ export default function SourceACMonophaseMCP({
           <cylinderGeometry args={[0.0028, 0.0028, 0.002, 12]} />
           <meshStandardMaterial color="#171717" roughness={0.8} />
         </mesh>
-        {/* Center mounting screw */}
         <mesh position={[0, 0.001, 0.0063]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.0024, 0.0024, 0.002, 12]} />
           <meshStandardMaterial color="#9ca3af" metalness={0.75} roughness={0.3} />
         </mesh>
-        {/* Top & Bottom metallic earth clips */}
         <mesh position={[0, 0.017, 0.0065]}>
           <boxGeometry args={[0.005, 0.006, 0.004]} />
           <meshStandardMaterial color="#b4b8bc" metalness={0.82} roughness={0.25} />
@@ -271,34 +282,49 @@ export default function SourceACMonophaseMCP({
         </mesh>
       </group>
 
-      {/* Large White-Faced Rotary Voltage Control Knob (center-right) */}
-      <group position={[0.024, 0.072, 0.106]}>
-        {/* Dark grey knurled cylinder base */}
+      {/* Large White-Faced Rotary Voltage Control Knob (live rotation) */}
+      <group ref={knobRef} position={[0.024, 0.072, 0.106]} rotation={[0, 0, (110 * Math.PI) / 180]}>
         <mesh position={[0, 0, 0.010]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.024, 0.025, 0.020, 20]} />
           <meshLambertMaterial color="#3c4043" />
         </mesh>
-        {/* Off-white front cap */}
         <mesh position={[0, 0, 0.021]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.0225, 0.023, 0.004, 20]} />
           <meshLambertMaterial color="#e8e5dc" />
         </mesh>
-        {/* Pointer tick near zero position */}
-        <mesh position={[-0.014, -0.005, 0.0232]} rotation={[0, 0, 0.35]}>
-          <boxGeometry args={[0.007, 0.002, 0.001]} />
+        {/* Pointer tick pointing +Y at rotZ = 0 */}
+        <mesh position={[0, 0.015, 0.0232]}>
+          <boxGeometry args={[0.0022, 0.008, 0.0012]} />
           <meshStandardMaterial color="#1f2937" roughness={0.4} />
         </mesh>
       </group>
 
-      {/* Illuminated Green Rocker Power Switch (bottom-right) */}
-      <group position={[0.073, 0.032, 0.107]}>
+      {/* Illuminated Green Rocker Power Switch (clickable ON/OFF) */}
+      <group
+        position={[0.073, 0.032, 0.107]}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (onTogglePower) onTogglePower();
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          document.body.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          document.body.style.cursor = 'auto';
+        }}
+      >
         <mesh>
           <boxGeometry args={[0.026, 0.020, 0.006]} />
           <meshStandardMaterial color="#111827" roughness={0.45} />
         </mesh>
-        <mesh position={[0, 0, 0.004]} rotation={[0.18, 0, 0]}>
+        <mesh position={[0, 0, 0.004]} rotation={[powerOn ? -0.2 : 0.2, 0, 0]}>
           <boxGeometry args={[0.019, 0.014, 0.006]} />
-          <meshLambertMaterial color="#15803d" />
+          <meshLambertMaterial
+            color="#15803d"
+            emissive={powerOn ? '#22c55e' : '#000000'}
+            emissiveIntensity={powerOn ? 1.1 : 0}
+          />
         </mesh>
       </group>
 
