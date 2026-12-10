@@ -13,16 +13,159 @@ import { getCatalogSpec } from '../montages/instrumentCatalog.js';
 
 const OMEGA = 2 * Math.PI * 50; // 50 Hz Algerian USTHB grid
 
+/**
+ * Authentic USTHB TP ELT physical instrument calibres & dial scales
+ * transcribed directly from lab hardware photos:
+ * - MCP MS301 Ammeter: AC/DC 10mA, 30mA, 100mA, 300mA, 1A, 3A, 10A (dual scales 0-100 & 0-30)
+ * - GANZ PDV Voltmeter: AC/DC 3V, 7.5V, 30V, 75V, 150V, 450V (dual scales 0-150, 0-30 & 0-3 AC)
+ * - MCP MS304 Wattmeter: 0.5A/1A x 60V/120V/240V/480V (scale 0-120, k = C_U*C_I/120)
+ * - GANZ HEWa 70173 Wattmeter: 2.5A/5A x 150V/300V/450V (scale 0-75, k = C_U*C_I/75)
+ */
 export const METER_CALIBRES = {
-  voltmeter: [30, 150, 300],
-  ammeter: [0.5, 1, 3, 10],
-  wattmeter: [30, 150, 300, 600],
-  wattmeter_ganz: [30, 150, 300, 600],
+  voltmeter: [3, 7.5, 30, 75, 150, 450],
+  ammeter: [0.01, 0.03, 0.1, 0.3, 1, 3, 10],
+  wattmeter: [
+    { cI: 0.5, cU: 60 },
+    { cI: 0.5, cU: 120 },
+    { cI: 0.5, cU: 240 },
+    { cI: 0.5, cU: 480 },
+    { cI: 1, cU: 60 },
+    { cI: 1, cU: 120 },
+    { cI: 1, cU: 240 },
+    { cI: 1, cU: 480 },
+  ],
+  wattmeter_ganz: [
+    { cI: 2.5, cU: 150 },
+    { cI: 2.5, cU: 300 },
+    { cI: 2.5, cU: 450 },
+    { cI: 5, cU: 150 },
+    { cI: 5, cU: 300 },
+    { cI: 5, cU: 450 },
+  ],
 };
+
+export const WATTMETER_SWITCHES = {
+  wattmeter: { cI: [0.5, 1], cU: [60, 120, 240, 480], N: 120 },
+  wattmeter_ganz: { cI: [2.5, 5], cU: [150, 300, 450], N: 75 },
+};
+
+export function isAnalogMeterBase(baseType) {
+  return (
+    baseType === 'voltmeter' ||
+    baseType === 'ammeter' ||
+    baseType === 'wattmeter' ||
+    baseType === 'wattmeter_ganz'
+  );
+}
 
 export function getMeterMaxCalibre(baseType) {
   const list = METER_CALIBRES[baseType];
-  return list ? list[list.length - 1] : 100;
+  if (!list || list.length === 0) return 100;
+  const last = list[list.length - 1];
+  return typeof last === 'object' ? { ...last } : last;
+}
+
+export function formatAmmeterCalibre(valA) {
+  const num = Number(valA);
+  if (num < 1) return `${Math.round(num * 1000)} mA`;
+  return `${num} A`;
+}
+
+export function resolveMeterCalibre(baseType, rawCal, { isDC = false } = {}) {
+  if (baseType === 'ammeter') {
+    const allowed = METER_CALIBRES.ammeter;
+    const rawNum = Number(rawCal);
+    const val = allowed.includes(rawNum) ? rawNum : 1;
+    const isScale30 = val === 0.03 || val === 0.3 || val === 3;
+    const N = isScale30 ? 30 : 100;
+    const displayC = val < 1 ? Math.round(val * 1000) : val;
+    const displayUnit = val < 1 ? 'mA' : 'A';
+    return {
+      calibre: val,
+      maxScale: val,
+      N,
+      scaleLabel: isScale30 ? '0–30' : '0–100',
+      k: val / N,
+      displayC,
+      displayUnit,
+      displayLabel: formatAmmeterCalibre(val),
+      requires10A: val === 10,
+    };
+  }
+
+  if (baseType === 'voltmeter') {
+    const allowed = METER_CALIBRES.voltmeter;
+    const rawNum = Number(rawCal);
+    const val = allowed.includes(rawNum) ? rawNum : 75;
+    let N = 150;
+    let scaleLabel = '0–150';
+    if (val === 30) {
+      N = 30;
+      scaleLabel = '0–30';
+    } else if (val === 3) {
+      N = isDC ? 30 : 3;
+      scaleLabel = isDC ? '0–30 (DC)' : '0–3 (AC)';
+    }
+    return {
+      calibre: val,
+      maxScale: val,
+      N,
+      scaleLabel,
+      k: val / N,
+      displayC: val,
+      displayUnit: 'V',
+      displayLabel: `${val} V`,
+    };
+  }
+
+  if (baseType === 'wattmeter' || baseType === 'wattmeter_ganz') {
+    const sw = WATTMETER_SWITCHES[baseType];
+    let cI = baseType === 'wattmeter' ? 1 : 2.5;
+    let cU = baseType === 'wattmeter' ? 60 : 150;
+
+    if (rawCal && typeof rawCal === 'object' && rawCal.cI != null && rawCal.cU != null) {
+      if (sw.cI.includes(Number(rawCal.cI))) cI = Number(rawCal.cI);
+      if (sw.cU.includes(Number(rawCal.cU))) cU = Number(rawCal.cU);
+    } else if (typeof rawCal === 'number') {
+      // Backward compatibility for legacy numeric power range
+      const match = METER_CALIBRES[baseType].find((opt) => opt.cI * opt.cU >= rawCal);
+      if (match) {
+        cI = match.cI;
+        cU = match.cU;
+      } else {
+        const last = METER_CALIBRES[baseType][METER_CALIBRES[baseType].length - 1];
+        cI = last.cI;
+        cU = last.cU;
+      }
+    }
+
+    const maxScale = cI * cU;
+    const N = sw.N;
+    const k = maxScale / N;
+    return {
+      calibre: { cI, cU },
+      cI,
+      cU,
+      maxScale,
+      N,
+      scaleLabel: `0–${N}`,
+      k,
+      displayC: maxScale,
+      displayUnit: 'W',
+      displayLabel: `${cI}A × ${cU}V`,
+    };
+  }
+
+  return {
+    calibre: Number(rawCal) || 100,
+    maxScale: Number(rawCal) || 100,
+    N: 100,
+    scaleLabel: '0–100',
+    k: 1,
+    displayC: Number(rawCal) || 100,
+    displayUnit: '',
+    displayLabel: String(rawCal || 100),
+  };
 }
 
 /**
@@ -365,15 +508,34 @@ export function solveMontageCircuit({
   const instruments = montage.getInstruments ? montage.getInstruments(variant) : montage.instruments;
   const rawU = powerOn ? Math.max(0, Math.min(250, Number(sourceVoltage) || 0)) : 0;
 
+  const isDC = montage.category === 'elt_transfo_dc';
+  const variantRanges =
+    (variant && montage.meterRangesByVariant && montage.meterRangesByVariant[variant]) || null;
+  const ranges = { ...(montage.meterRanges || {}), ...(variantRanges || {}) };
+
   // Trip breaker on critical fault when energized
   if (powerOn && validation && !validation.isEnergizable) {
     const needles = {};
+    const meterStatuses = {};
     for (const id of instruments) {
       const base = id.split('#')[0];
       if (base === 'ammeter' && validation.isAmmeterParallel && rawU > 0) {
         needles[id] = 1.08;
       } else {
         needles[id] = 0;
+      }
+      if (isAnalogMeterBase(base)) {
+        const calSpec = resolveMeterCalibre(base, customCalibres[id] ?? ranges[id], { isDC });
+        const isParallelTrip = base === 'ammeter' && validation.isAmmeterParallel && rawU > 0;
+        meterStatuses[id] = {
+          ...calSpec,
+          value: 0,
+          divisions: isParallelTrip ? calSpec.N * 1.08 : 0,
+          percent: isParallelTrip ? 108 : 0,
+          status: isParallelTrip ? 'overload' : 'idle',
+          overloadReason: isParallelTrip ? 'parallel_short' : null,
+          jackMismatch: null,
+        };
       }
     }
     return {
@@ -388,6 +550,7 @@ export function solveMontageCircuit({
       meterReadings: {},
       needles,
       overloads: { rheostat: false },
+      meterStatuses,
     };
   }
 
@@ -399,38 +562,87 @@ export function solveMontageCircuit({
   });
 
   const clampNeedle = (val) => Math.max(-0.12, Math.min(1.06, val));
-  const ranges = montage.meterRanges || {};
   const needles = {};
   const overloads = { rheostat: false };
   const meterStatuses = {};
 
-  // Compute per-instrument normalized needle deflections & calibre accuracy status
+  // Compute per-instrument normalized needle deflections & authentic calibre status
   for (const id of instruments) {
     const base = id.split('#')[0];
+    if (!isAnalogMeterBase(base)) continue;
+
     const r = solved.meterReadings[id];
-    const defaultScale = ranges[id] || (base === 'voltmeter' ? 150 : base === 'ammeter' ? 1 : 60);
-    const maxScale = customCalibres[id] || defaultScale;
+    const calSpec = resolveMeterCalibre(base, customCalibres[id] ?? ranges[id], { isDC });
+    const { maxScale, N } = calSpec;
+
     if (!r) {
-      if (base === 'voltmeter' || base === 'ammeter' || base === 'wattmeter' || base === 'wattmeter_ganz') {
-        meterStatuses[id] = { calibre: maxScale, value: 0, divisions: 0, status: 'idle' };
-      }
+      meterStatuses[id] = {
+        ...calSpec,
+        value: 0,
+        divisions: 0,
+        percent: 0,
+        status: 'idle',
+        overloadReason: null,
+        jackMismatch: null,
+      };
       continue;
     }
-    needles[id] = clampNeedle(r.value / maxScale);
+
+    const ratio = maxScale > 0 ? r.value / maxScale : 0;
+    needles[id] = clampNeedle(ratio);
     const absVal = Math.abs(r.value);
-    const isOver = absVal > maxScale;
-    if (isOver) overloads[id] = true;
-    let calStatus = 'idle';
-    if (powerOn && rawU > 0 && absVal > 1e-4) {
-      if (isOver) calStatus = 'overload';
-      else if (absVal < 0.2 * maxScale) calStatus = 'low';
-      else calStatus = 'optimal';
+    const isPowerOrScaleOver = absVal > maxScale * 1.001;
+
+    // Wattmeter independent coil overload checks (IEC 10% continuous tolerance)
+    let currentOver = false;
+    let voltageOver = false;
+    if (base === 'wattmeter' || base === 'wattmeter_ganz') {
+      currentOver = (r.I || 0) > calSpec.cI * 1.1;
+      voltageOver = (r.V || 0) > calSpec.cU * 1.1;
     }
+
+    const isOver = isPowerOrScaleOver || currentOver || voltageOver;
+    if (isOver) overloads[id] = true;
+
+    let overloadReason = null;
+    if (currentOver && voltageOver) overloadReason = 'both';
+    else if (currentOver) overloadReason = 'current';
+    else if (voltageOver) overloadReason = 'voltage';
+    else if (isPowerOrScaleOver) overloadReason = 'scale';
+
+    // Ammeter 10A vs A jack mismatch check
+    let jackMismatch = null;
+    if (base === 'ammeter' && powerOn && rawU > 0) {
+      if (calSpec.requires10A && r.usedA && !r.used10A) {
+        jackMismatch = 'need_10A';
+      } else if (!calSpec.requires10A && r.used10A && !r.usedA) {
+        jackMismatch = 'use_A';
+      }
+    }
+
+    const isActiveReading =
+      powerOn &&
+      rawU > 0 &&
+      (absVal > 1e-4 || (r.I && r.I > 1e-4) || (r.V && r.V > 1e-3));
+
+    let calStatus = 'idle';
+    if (isActiveReading) {
+      if (isOver) calStatus = 'overload';
+      else if (absVal > 1e-4 && absVal < 0.2 * maxScale) calStatus = 'low';
+      else if (absVal > 1e-4) calStatus = 'optimal';
+      else calStatus = 'zero_active';
+    }
+
     meterStatuses[id] = {
-      calibre: maxScale,
+      ...calSpec,
       value: r.value,
-      divisions: (r.value / maxScale) * 100,
+      divisions: ratio * N,
+      percent: Math.abs(ratio) * 100,
       status: calStatus,
+      overloadReason,
+      jackMismatch,
+      measuredI: r.I ?? null,
+      measuredV: r.V ?? null,
     };
   }
 
@@ -538,7 +750,7 @@ export function solveTP1MonophaseR({
       id: 'tp1_mono_simple',
       category: 'tp1_mono',
       instruments: ['variac', 'voltmeter', 'ammeter', 'wattmeter', 'rheostat'],
-      meterRanges: { voltmeter: 75, ammeter: 1, wattmeter: 60 },
+      meterRanges: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 1, cU: 60 } },
     },
     wires,
     sourceVoltage: variacVoltage,

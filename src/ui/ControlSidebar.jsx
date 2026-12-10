@@ -425,9 +425,9 @@ export default function ControlSidebar({
               .replace('wattmeter', 'W')
               .replace('#', '');
             const unit = m.type === 'V' ? 'V' : m.type === 'A' ? 'A' : 'W';
-            const dec = m.type === 'A' ? 2 : 1;
+            const dec = m.type === 'A' ? (Math.abs(m.value) < 0.5 ? 3 : 2) : 1;
             const mStatus = simulation.meterStatuses?.[id];
-            const cal = mStatus?.calibre;
+            const calLabel = mStatus?.displayLabel || (mStatus?.calibre != null ? `${mStatus.calibre} ${unit}` : null);
             const isZoomed = focusedMeterId === id;
             const colorClass =
               simulation.overloads?.[id]
@@ -463,9 +463,9 @@ export default function ControlSidebar({
                     {m.value.toFixed(dec)} {unit}
                   </span>
                 </div>
-                {cal && (
-                  <span className="text-[9px] font-mono text-slate-400">
-                    Cal. {cal} {unit}
+                {calLabel && (
+                  <span className="text-[9px] font-mono text-slate-400 truncate">
+                    Cal. {calLabel}
                     {mStatus?.status === 'overload' && ' · SURCHARGE'}
                     {mStatus?.status === 'low' && ' · <20%'}
                   </span>

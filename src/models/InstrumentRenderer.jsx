@@ -38,6 +38,7 @@ export default function InstrumentRenderer({
 }) {
   const baseType = instanceId.split('#')[0];
   const needleVal = simulation?.needles?.[instanceId] ?? 0;
+  const activeCalibre = simulation?.meterStatuses?.[instanceId]?.calibre;
 
   const commonProps = {
     instrumentId: instanceId,
@@ -64,13 +65,13 @@ export default function InstrumentRenderer({
     case 'alim_dc_variable':
       return <AlimDCVariable {...commonProps} />;
     case 'ammeter':
-      return <AmmeterMCP301 {...commonProps} needleValue={needleVal} onZoomInstrument={onZoomInstrument} />;
+      return <AmmeterMCP301 {...commonProps} needleValue={needleVal} calibre={activeCalibre} onZoomInstrument={onZoomInstrument} />;
     case 'voltmeter':
-      return <VoltmeterGanzPDV {...commonProps} needleValue={needleVal} onZoomInstrument={onZoomInstrument} />;
+      return <VoltmeterGanzPDV {...commonProps} needleValue={needleVal} calibre={activeCalibre} onZoomInstrument={onZoomInstrument} />;
     case 'wattmeter_ganz':
-      return <WattmeterGanzHEWa {...commonProps} needleValue={needleVal} onZoomInstrument={onZoomInstrument} />;
+      return <WattmeterGanzHEWa {...commonProps} needleValue={needleVal} calibre={activeCalibre} onZoomInstrument={onZoomInstrument} />;
     case 'wattmeter':
-      return <WattmeterMCP304 {...commonProps} needleValue={needleVal} onZoomInstrument={onZoomInstrument} />;
+      return <WattmeterMCP304 {...commonProps} needleValue={needleVal} calibre={activeCalibre} onZoomInstrument={onZoomInstrument} />;
     case 'rheostat':
       return (
         <Rheostat100Ohm

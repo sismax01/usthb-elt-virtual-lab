@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { validateMontage } from '../src/engine/netlistValidator.js';
-import { solveMontageCircuit } from '../src/engine/circuitSolver.js';
+import { METER_CALIBRES, resolveMeterCalibre, solveMontageCircuit } from '../src/engine/circuitSolver.js';
 import { ALL_MONTAGES, MONTAGES_BY_ID } from '../src/montages/montagesRegistry.js';
 import {
   INSTRUMENT_LIST,
@@ -222,27 +222,89 @@ console.log('\n=== 2. Testing Valid Permutations, Reversed Polarity & Safety Tra
   console.log('  [PASS] Step 6: Étoile (Y) mixed E/S neutral flagged with TRI_STAR_ES_ORDER warning');
 }
 
-// Step 6C: Manual Calibre overload / low / optimal statuses
+// Step 6C: Authentic USTHB TP ELT Calibres, true dial divisions (N), k = C_U*C_I/N, coil overloads & jack checks
 {
   const m = MONTAGES_BY_ID.tp1_mono_simple;
   const wires = m.getAutoWires('R');
   const val = validateMontage({ montage: m, variant: 'R', wires, sourceVoltage: 50, powerOn: true });
+
+  // GANZ PDV Voltmeter: 30V overload, 450V low (<20%, N=150), 75V optimal (N=150, n=100)
   const simOver = solveMontageCircuit({
     montage: m, variant: 'R', wires, sourceVoltage: 50, powerOn: true,
     customCalibres: { voltmeter: 30 }, validation: val,
   });
   assert.equal(simOver.meterStatuses.voltmeter.status, 'overload');
+  assert.equal(simOver.meterStatuses.voltmeter.N, 30);
+
   const simLow = solveMontageCircuit({
     montage: m, variant: 'R', wires, sourceVoltage: 50, powerOn: true,
-    customCalibres: { voltmeter: 300 }, validation: val,
+    customCalibres: { voltmeter: 450 }, validation: val,
   });
   assert.equal(simLow.meterStatuses.voltmeter.status, 'low');
+  assert.equal(simLow.meterStatuses.voltmeter.N, 150);
+
   const simOpt = solveMontageCircuit({
     montage: m, variant: 'R', wires, sourceVoltage: 50, powerOn: true,
-    customCalibres: { voltmeter: 150 }, validation: val,
+    customCalibres: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 1, cU: 60 } }, validation: val,
   });
   assert.equal(simOpt.meterStatuses.voltmeter.status, 'optimal');
-  console.log('  [PASS] Step 6: Manual Calibre overload / <20% / optimal detection verified');
+  assert.ok(Math.abs(simOpt.meterStatuses.voltmeter.divisions - 100) < 0.5, '50V on 75V/150div must read 100 div');
+  assert.equal(simOpt.meterStatuses.ammeter.N, 100);
+  assert.ok(Math.abs(simOpt.meterStatuses.ammeter.divisions - 50) < 0.5, '0.5A on 1A/100div must read 50 div');
+  assert.equal(simOpt.meterStatuses.wattmeter.N, 120);
+  assert.equal(simOpt.meterStatuses.wattmeter.k, 0.5);
+  assert.ok(Math.abs(simOpt.meterStatuses.wattmeter.divisions - 50) < 0.5, '25W on k=0.5 must read 50 div');
+
+  // MCP MS301 Ammeter 3A -> N=30, 10A on A jack -> jackMismatch
+  const sim3A = solveMontageCircuit({
+    montage: m, variant: 'R', wires, sourceVoltage: 50, powerOn: true,
+    customCalibres: { ammeter: 3 }, validation: val,
+  });
+  assert.equal(sim3A.meterStatuses.ammeter.N, 30);
+  assert.equal(sim3A.meterStatuses.ammeter.status, 'low');
+  const sim10AJ = solveMontageCircuit({
+    montage: m, variant: 'R', wires, sourceVoltage: 50, powerOn: true,
+    customCalibres: { ammeter: 10 }, validation: val,
+  });
+  assert.equal(sim10AJ.meterStatuses.ammeter.jackMismatch, 'need_10A');
+
+  // MCP MS304 Wattmeter voltage coil overload on 220V no-load transformer when C_U=60V
+  const mVide = MONTAGES_BY_ID.tp3_transfo_vide;
+  const wVide = mVide.getAutoWires();
+  const valVide = validateMontage({ montage: mVide, wires: wVide, sourceVoltage: 220, powerOn: true });
+  const simCoilOver = solveMontageCircuit({
+    montage: mVide, wires: wVide, sourceVoltage: 220, powerOn: true,
+    customCalibres: { wattmeter: { cI: 0.5, cU: 60 } }, validation: valVide,
+  });
+  assert.equal(simCoilOver.meterStatuses.wattmeter.status, 'overload');
+  assert.equal(simCoilOver.meterStatuses.wattmeter.overloadReason, 'voltage');
+
+  // GANZ HEWa 70173 constant k = C_U * C_I / 75
+  const hewaLow = resolveMeterCalibre('wattmeter_ganz', { cI: 2.5, cU: 150 });
+  assert.equal(hewaLow.N, 75);
+  assert.equal(hewaLow.k, 5);
+  const hewaMax = resolveMeterCalibre('wattmeter_ganz', { cI: 5, cU: 450 });
+  assert.equal(hewaMax.N, 75);
+  assert.equal(hewaMax.k, 30);
+
+  // Verify every montage default meterRanges is a real physical calibre in METER_CALIBRES
+  for (const mt of Object.values(MONTAGES_BY_ID)) {
+    const allSets = [mt.meterRanges || {}, ...Object.values(mt.meterRangesByVariant || {})];
+    for (const rset of allSets) {
+      for (const [mId, cal] of Object.entries(rset)) {
+        const base = mId.split('#')[0];
+        if (base === 'voltmeter' || base === 'ammeter') {
+          assert.ok(METER_CALIBRES[base].includes(cal), `${mt.id} ${mId} calibre ${cal} not in METER_CALIBRES`);
+        } else if (base === 'wattmeter' || base === 'wattmeter_ganz') {
+          assert.ok(
+            METER_CALIBRES[base].some((opt) => opt.cI === cal.cI && opt.cU === cal.cU),
+            `${mt.id} ${mId} wattmeter calibre ${JSON.stringify(cal)} not in METER_CALIBRES`
+          );
+        }
+      }
+    }
+  }
+  console.log('  [PASS] Step 6: Authentic TP ELT calibres, N divisions, k constants, coil overloads & registry parity verified');
 }
 
 // Safety Trap 1: Direct Ph-N short circuit

@@ -1,11 +1,12 @@
 import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import TerminalSocket from './TerminalSocket.jsx';
-import { getVoltmeterDialTexture } from './dialTextures.js';
+import { getVoltmeterDialTexture, getVoltmeterSwitchPanelTexture } from './dialTextures.js';
 import { INSTRUMENT_CATALOG } from '../montages/instrumentCatalog.js';
 
 export default function VoltmeterGanzPDV({
   needleValue = 0,
+  calibre = 75,
   instrumentId = 'voltmeter',
   selectedTerminal,
   onSelectTerminal,
@@ -15,12 +16,15 @@ export default function VoltmeterGanzPDV({
 }) {
   const needleRef = useRef();
   const dialTex = useMemo(() => getVoltmeterDialTexture(), []);
+  const panelTex = useMemo(() => getVoltmeterSwitchPanelTexture(), []);
   const spec = INSTRUMENT_CATALOG.voltmeter;
 
   useFrame((state, delta) => {
     if (!needleRef.current) return;
     const clamped = Math.max(-0.04, Math.min(1.06, needleValue));
-    const targetRotY = (0.5 - clamped) * 1.12;
+    // Exact aspect-corrected needle sweep matching -0.74pi .. -0.26pi on 0.15x0.12 plane
+    const canvasAngle = (0.5 - clamped) * (Math.PI * 0.48);
+    const targetRotY = Math.atan2(Math.sin(canvasAngle) * 0.8301, Math.cos(canvasAngle));
     const diff = targetRotY - needleRef.current.rotation.y;
     if (Math.abs(diff) > 0.001) {
       state.invalidate();
@@ -42,7 +46,7 @@ export default function VoltmeterGanzPDV({
 
       <mesh position={[0.088, 0.0645, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.06, 0.184]} />
-        <meshLambertMaterial color="#e6e8ea" />
+        <meshLambertMaterial map={panelTex} />
       </mesh>
 
       <mesh position={[-0.032, 0.0765, -0.012]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -50,7 +54,7 @@ export default function VoltmeterGanzPDV({
         <meshLambertMaterial map={dialTex} />
       </mesh>
 
-      <group ref={needleRef} position={[-0.032, 0.079, 0.048]}>
+      <group ref={needleRef} position={[-0.032, 0.079, 0.0504]}>
         <mesh position={[0, 0, -0.049]}>
           <boxGeometry args={[0.0018, 0.0012, 0.098]} />
           <meshStandardMaterial color="#111827" roughness={0.25} />
@@ -72,16 +76,27 @@ export default function VoltmeterGanzPDV({
         <meshStandardMaterial color="#cbd5e1" metalness={0.7} roughness={0.25} />
       </mesh>
 
-      <group position={[0.088, 0.076, 0.048]} rotation={[0, 0.55, 0]}>
+      <group
+        position={[0.088, 0.076, 0.048]}
+        rotation={[
+          0,
+          (() => {
+            // Exact angles pointing directly at the 6 printed ticks (450, 150, 75, 30, 7.5, 3)
+            const map = { 450: -0.319, 150: -0.435, 75: -0.663, 30: -1.187, 7.5: -2.012, 3: -2.505 };
+            return map[Number(calibre)] ?? -0.663;
+          })(),
+          0,
+        ]}
+      >
         <mesh>
-          <cylinderGeometry args={[0.018, 0.02, 0.022, 16]} />
+          <cylinderGeometry args={[0.012, 0.0135, 0.022, 16]} />
           <meshStandardMaterial color="#18181b" roughness={0.45} />
         </mesh>
         <mesh position={[0, 0.0115, 0]}>
-          <cylinderGeometry args={[0.014, 0.014, 0.003, 14]} />
+          <cylinderGeometry args={[0.0095, 0.0095, 0.003, 14]} />
           <meshLambertMaterial color="#9ca3af" />
         </mesh>
-        <mesh position={[0, 0.002, -0.016]}>
+        <mesh position={[0, 0.002, -0.012]}>
           <boxGeometry args={[0.005, 0.016, 0.012]} />
           <meshStandardMaterial color="#18181b" />
         </mesh>

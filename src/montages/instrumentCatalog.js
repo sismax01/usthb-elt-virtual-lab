@@ -77,7 +77,7 @@ export const INSTRUMENT_CATALOG = {
     name: 'Ampèremètre MCP MS301',
     shortName: 'Ampèremètre',
     category: 'meter',
-    specs: 'Analogique AC/DC • 3 bornes : COM, 10A (fort courant), A (≤ 3A)',
+    specs: 'AC/DC • Calibres : 10mA à 10A • Échelles 0–100 & 0–30 • Bornes COM / 10A / A',
     footprint: { width: 0.16, depth: 0.22 },
     defaultPosition: [-0.14, 0, -0.14],
     terminals: [
@@ -93,7 +93,7 @@ export const INSTRUMENT_CATALOG = {
     name: 'Voltmètre GANZ PDV',
     shortName: 'Voltmètre',
     category: 'meter',
-    specs: 'Analogique AC/DC • Calibre 75 V~ • En PARALLÈLE',
+    specs: 'AC/DC • Calibres : 3, 7.5, 30, 75, 150, 450 V • Échelles 0–150 & 0–30',
     footprint: { width: 0.26, depth: 0.22 },
     defaultPosition: [-0.52, 0, 0.2],
     terminals: [
@@ -108,7 +108,7 @@ export const INSTRUMENT_CATALOG = {
     name: 'Wattmètre Monophasé GANZ HEWa 70173',
     shortName: 'Wattmètre GANZ',
     category: 'meter',
-    specs: '2,5A/5A • 150V/300V/450V • Échelle 0–70',
+    specs: '2,5A/5A × 150V/300V/450V • Échelle 0–75 (k = 5 à 30 W/div)',
     footprint: { width: 0.24, depth: 0.26 },
     defaultPosition: [0.16, 0, -0.12],
     terminals: [
@@ -125,7 +125,7 @@ export const INSTRUMENT_CATALOG = {
     name: 'Wattmètre MCP MS304',
     shortName: 'Wattmètre',
     category: 'meter',
-    specs: '1 A / 60 V (60 W pleine échelle, ×0.5)',
+    specs: '0,5A/1A × 60/120/240/480V • Échelle 0–120 (k = 0,25 à 4 W/div)',
     footprint: { width: 0.17, depth: 0.23 },
     defaultPosition: [-0.12, 0, 0.2],
     terminals: [

@@ -12,7 +12,7 @@ import MeterZoomHUD from './ui/MeterZoomHUD.jsx';
 import { INSTRUMENT_LIST } from './montages/instrumentCatalog.js';
 import { MONTAGES_BY_ID } from './montages/montagesRegistry.js';
 import { validateMontage } from './engine/netlistValidator.js';
-import { getMeterMaxCalibre, solveMontageCircuit } from './engine/circuitSolver.js';
+import { getMeterMaxCalibre, isAnalogMeterBase, solveMontageCircuit } from './engine/circuitSolver.js';
 
 function buildShowcaseLayout() {
   const ids = INSTRUMENT_LIST.map((item) => item.id);
@@ -114,12 +114,21 @@ export default function App() {
     setHoveredStep(null);
     setVerificationResult(null);
     setFocusedMeterId(null);
-    setCustomCalibres({});
+    setCustomCalibres(() => {
+      if (!manualCalibre) return {};
+      const nextInsts = nextM.getInstruments(resolvedVar);
+      const seeded = {};
+      for (const id of nextInsts) {
+        const base = id.split('#')[0];
+        if (isAnalogMeterBase(base)) seeded[id] = getMeterMaxCalibre(base);
+      }
+      return seeded;
+    });
     setCameraFocus('center');
     setActiveTab('trainer');
     setShowEntrySelector(false);
     setHasPickedOnce(true);
-  }, []);
+  }, [manualCalibre]);
 
   const handleChangeVariant = useCallback(
     (nextVar) => {
@@ -312,7 +321,7 @@ export default function App() {
       for (const id of insts) {
         const base = id.split('#')[0];
         if (
-          (base === 'voltmeter' || base === 'ammeter' || base === 'wattmeter' || base === 'wattmeter_ganz') &&
+          isAnalogMeterBase(base) &&
           !next[id]
         ) {
           next[id] = getMeterMaxCalibre(base);
@@ -332,14 +341,12 @@ export default function App() {
   }, [manualCalibre, enableManualCalibreWithMaxDefaults]);
 
   const handleTogglePracticeMode = useCallback(() => {
-    setPracticeMode((prev) => {
-      const next = !prev;
-      if (next && !manualCalibre) {
-        enableManualCalibreWithMaxDefaults();
-      }
-      return next;
-    });
-  }, [manualCalibre, enableManualCalibreWithMaxDefaults]);
+    const next = !practiceMode;
+    setPracticeMode(next);
+    if (next && !manualCalibre) {
+      enableManualCalibreWithMaxDefaults();
+    }
+  }, [practiceMode, manualCalibre, enableManualCalibreWithMaxDefaults]);
 
   const handleSelectCalibre = useCallback((meterId, cal) => {
     setCustomCalibres((prev) => ({ ...prev, [meterId]: cal }));

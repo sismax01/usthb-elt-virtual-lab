@@ -1,11 +1,12 @@
 import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import TerminalSocket from './TerminalSocket.jsx';
-import { getWattmeterDialTexture } from './dialTextures.js';
+import { getWattmeterDialTexture, getWattmeterSwitchPanelTexture } from './dialTextures.js';
 import { INSTRUMENT_CATALOG } from '../montages/instrumentCatalog.js';
 
 export default function WattmeterMCP304({
   needleValue = 0,
+  calibre = { cI: 1, cU: 60 },
   instrumentId = 'wattmeter',
   selectedTerminal,
   onSelectTerminal,
@@ -15,12 +16,15 @@ export default function WattmeterMCP304({
 }) {
   const needleRef = useRef();
   const dialTex = useMemo(() => getWattmeterDialTexture(), []);
+  const panelTex = useMemo(() => getWattmeterSwitchPanelTexture(), []);
   const spec = INSTRUMENT_CATALOG.wattmeter;
 
   useFrame((state, delta) => {
     if (!needleRef.current) return;
     const clamped = Math.max(-0.08, Math.min(1.06, needleValue));
-    const targetRotY = (0.5 - clamped) * 1.12;
+    // Exact aspect-corrected needle sweep matching -0.74pi .. -0.26pi on 0.132x0.092 plane
+    const canvasAngle = (0.5 - clamped) * (Math.PI * 0.48);
+    const targetRotY = Math.atan2(Math.sin(canvasAngle) * 0.8967, Math.cos(canvasAngle));
     const diff = targetRotY - needleRef.current.rotation.y;
     if (Math.abs(diff) > 0.001) {
       state.invalidate();
@@ -52,7 +56,7 @@ export default function WattmeterMCP304({
         <meshLambertMaterial map={dialTex} />
       </mesh>
 
-      <group ref={needleRef} position={[0, 0.0535, 0.002]}>
+      <group ref={needleRef} position={[0, 0.0535, 0.00216]}>
         <mesh position={[0, 0, -0.038]}>
           <boxGeometry args={[0.0018, 0.0012, 0.076]} />
           <meshStandardMaterial color="#111827" roughness={0.3} />
@@ -71,10 +75,25 @@ export default function WattmeterMCP304({
 
       <mesh position={[0, 0.051, 0.056]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.134, 0.096]} />
-        <meshStandardMaterial color="#1b1d20" roughness={0.52} />
+        <meshLambertMaterial map={panelTex} />
       </mesh>
 
-      <group position={[0, 0.058, 0.054]} rotation={[0, -1.05, 0]}>
+      <group
+        position={[0, 0.058, 0.054]}
+        rotation={[
+          0,
+          (() => {
+            const cI = typeof calibre === 'object' && calibre ? Number(calibre.cI) : 1;
+            const cU = typeof calibre === 'object' && calibre ? Number(calibre.cU) : 60;
+            const volts = [60, 120, 240, 480];
+            const vIdx = Math.max(0, volts.indexOf(cU));
+            const t = vIdx / (volts.length - 1);
+            const sideAngle = 0.9 - t * 1.8;
+            return cI === 0.5 ? Math.PI / 2 + sideAngle : -Math.PI / 2 - sideAngle;
+          })(),
+          0,
+        ]}
+      >
         <mesh>
           <cylinderGeometry args={[0.03, 0.032, 0.014, 18]} />
           <meshStandardMaterial color="#111315" roughness={0.45} />
@@ -89,10 +108,6 @@ export default function WattmeterMCP304({
         </mesh>
       </group>
 
-      <mesh position={[-0.044, 0.0516, 0.09]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[0.036, 0.014]} />
-        <meshLambertMaterial color="#1d4ed8" />
-      </mesh>
 
       {spec.terminals.map((term) => (
         <TerminalSocket

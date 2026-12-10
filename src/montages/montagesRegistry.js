@@ -123,7 +123,7 @@ export const MONTAGES_BY_ID = {
     targetVoltage: 50,
     maxVoltage: 250,
     voltagePresets: [0, 25, 50, 100],
-    meterRanges: { voltmeter: 75, ammeter: 1, wattmeter: 60 },
+    meterRanges: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 1, cU: 60 } },
     formulaSet: 'mono',
     getInstruments(variant = 'R') {
       const m = LOAD_TO_MODEL[variant] || LOAD_TO_MODEL.R;
@@ -184,7 +184,7 @@ export const MONTAGES_BY_ID = {
     targetVoltage: 50,
     maxVoltage: 250,
     voltagePresets: [0, 25, 50, 100],
-    meterRanges: { voltmeter: 75, ammeter: 1, wattmeter: 60 },
+    meterRanges: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 1, cU: 60 } },
     formulaSet: 'mono',
     getInstruments(variant = 'RL') {
       const letters = parseLoadLetters(variant);
@@ -249,7 +249,7 @@ export const MONTAGES_BY_ID = {
     targetVoltage: 50,
     maxVoltage: 250,
     voltagePresets: [0, 25, 50, 100],
-    meterRanges: { voltmeter: 75, ammeter: 1, wattmeter: 60 },
+    meterRanges: { voltmeter: 75, ammeter: 1, wattmeter: { cI: 1, cU: 60 } },
     formulaSet: 'mono',
     getInstruments(variant = 'RL') {
       const letters = parseLoadLetters(variant);
@@ -312,7 +312,7 @@ export const MONTAGES_BY_ID = {
     maxVoltage: 120,
     voltagePresets: [0, 20, 40, 60],
     defaultRheostatOhms: 33,
-    meterRanges: { voltmeter: 75, ammeter: 1, 'wattmeter#1': 60, 'wattmeter#2': 60 },
+    meterRanges: { voltmeter: 30, ammeter: 1, 'wattmeter#1': { cI: 0.5, cU: 60 }, 'wattmeter#2': { cI: 0.5, cU: 60 } },
     formulaSet: 'tri',
     getInstruments() {
       return [
@@ -393,7 +393,7 @@ export const MONTAGES_BY_ID = {
     maxVoltage: 120,
     voltagePresets: [0, 20, 40, 60],
     defaultRheostatOhms: 33,
-    meterRanges: { voltmeter: 75, ammeter: 3, 'wattmeter#1': 60, 'wattmeter#2': 60 },
+    meterRanges: { voltmeter: 30, ammeter: 3, 'wattmeter#1': { cI: 1, cU: 60 }, 'wattmeter#2': { cI: 1, cU: 60 } },
     formulaSet: 'tri',
     getInstruments() {
       return [
@@ -473,7 +473,7 @@ export const MONTAGES_BY_ID = {
     targetVoltage: 220,
     maxVoltage: 250,
     voltagePresets: [0, 110, 220],
-    meterRanges: { 'voltmeter#1': 250, 'voltmeter#2': 30, 'ammeter#1': 0.3, wattmeter: 30 },
+    meterRanges: { 'voltmeter#1': 450, 'voltmeter#2': 30, 'ammeter#1': 0.1, wattmeter: { cI: 0.5, cU: 240 } },
     formulaSet: 'tx_vide',
     getInstruments() {
       return [
@@ -546,7 +546,7 @@ export const MONTAGES_BY_ID = {
     maxVoltage: 25,
     maxSafeVoltage: 10,
     voltagePresets: [0, 4, 7.8, 10],
-    meterRanges: { 'voltmeter#1': 30, 'ammeter#1': 1, 'ammeter#2': 10, wattmeter: 30 },
+    meterRanges: { 'voltmeter#1': 30, 'ammeter#1': 1, 'ammeter#2': 10, wattmeter: { cI: 1, cU: 60 } },
     formulaSet: 'tx_cc',
     getInstruments() {
       return [
@@ -619,7 +619,7 @@ export const MONTAGES_BY_ID = {
     maxVoltage: 120,
     voltagePresets: [0, 20, 40, 60],
     defaultRheostatOhms: 33,
-    meterRanges: { voltmeter: 30, ammeter: 1, wattmeter: 30 },
+    meterRanges: { voltmeter: 30, ammeter: 1, wattmeter: { cI: 0.5, cU: 60 } },
     formulaSet: 'boucherot',
     getInstruments() {
       return [
@@ -697,7 +697,11 @@ export const MONTAGES_BY_ID = {
     targetVoltage: 0.25,
     maxVoltage: 5,
     voltagePresets: [0, 0.05, 0.25, 0.5, 1],
-    meterRanges: { voltmeter: 30, ammeter: 10 },
+    meterRanges: { voltmeter: 3, ammeter: 0.1 },
+    meterRangesByVariant: {
+      R1: { voltmeter: 3, ammeter: 0.1 },
+      R2: { voltmeter: 3, ammeter: 3 },
+    },
     formulaSet: 'tx_dc',
     getInstruments() {
       return ['alim_dc_variable', 'ammeter', 'voltmeter', 'transformateur_mono'];

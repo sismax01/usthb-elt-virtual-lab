@@ -97,15 +97,15 @@ function createGanzDialTexture() {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Scale ticks 0..70
+  // Scale ticks 0..75 (authentic GANZ HEWa 70173: labeled 0..70 + 5 ticks to 75 -> k = C_U*C_I/75)
   ctx.strokeStyle = '#1b1f23';
   ctx.fillStyle = '#1b1f23';
   ctx.font = 'bold 17px Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  for (let i = 0; i <= 70; i++) {
-    const t = i / 70;
+  for (let i = 0; i <= 75; i++) {
+    const t = i / 75;
     const angle = startAngle + t * (endAngle - startAngle);
     const isMajor = i % 10 === 0;
     const isMed = i % 5 === 0 && !isMajor;
@@ -281,6 +281,7 @@ function createGanzTopPanelTexture() {
 export default function WattmeterGanzHEWa({
   instrumentId = WATTMETER_GANZ_SPEC.id,
   needleValue = 0,
+  calibre = { cI: 2.5, cU: 150 },
   selectedTerminal,
   onSelectTerminal,
   onHoverTerminal,
@@ -302,8 +303,9 @@ export default function WattmeterGanzHEWa({
   useFrame((state, delta) => {
     if (!needleRef.current) return;
     const clamped = Math.max(-0.04, Math.min(1.06, needleValue));
-    // Matches the -0.68 to +0.68 rad arc on the dial canvas
-    const targetRotY = (0.5 - clamped) * 1.36;
+    // Exact aspect-corrected needle sweep matching -0.68..+0.68 rad on 0.176x0.106 plane
+    const canvasAngle = (0.5 - clamped) * 1.36;
+    const targetRotY = Math.atan2(Math.sin(canvasAngle) * 1.2453, Math.cos(canvasAngle));
     const diff = targetRotY - needleRef.current.rotation.y;
     if (Math.abs(diff) > 0.0004) {
       needleRef.current.rotation.y += diff * Math.min(1, delta * 9);
@@ -350,7 +352,7 @@ export default function WattmeterGanzHEWa({
       </mesh>
 
       {/* Animated fine reddish-brown pointer needle */}
-      <group ref={needleRef} position={[0, 0.0772, 0.072]} rotation={[0, 0.68, 0]}>
+      <group ref={needleRef} position={[0, 0.0772, 0.07556]} rotation={[0, 0.789, 0]}>
         <mesh position={[0, 0, -0.046]}>
           <boxGeometry args={[0.0014, 0.001, 0.092]} />
           <meshLambertMaterial color="#9e2a22" />
@@ -380,7 +382,7 @@ export default function WattmeterGanzHEWa({
       </group>
 
       {/* Left current range selector knob (2,5A / 5A) */}
-      <group position={[-0.042, 0.071, -0.088]} rotation={[0, 0.25, 0]}>
+      <group position={[-0.042, 0.071, -0.088]} rotation={[0, typeof calibre === 'object' && calibre?.cI === 5 ? -0.20 : 0.24, 0]}>
         <mesh>
           <cylinderGeometry args={[0.0155, 0.0175, 0.024, 16]} />
           <meshStandardMaterial color="#1f2328" roughness={0.44} />
@@ -396,7 +398,7 @@ export default function WattmeterGanzHEWa({
       </group>
 
       {/* Right voltage range selector knob (150V / 300V / 450V) */}
-      <group position={[0.056, 0.071, -0.088]} rotation={[0, -1.05, 0]}>
+      <group position={[0.056, 0.071, -0.088]} rotation={[0, typeof calibre === 'object' && calibre?.cU === 450 ? -2.39 : typeof calibre === 'object' && calibre?.cU === 300 ? -1.99 : -1.39, 0]}>
         <mesh>
           <cylinderGeometry args={[0.0155, 0.0175, 0.024, 16]} />
           <meshStandardMaterial color="#1f2328" roughness={0.44} />

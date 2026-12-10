@@ -93,8 +93,8 @@ export default function VerificationOverlay({
                   </h3>
                   <p className="text-xs text-emerald-100/90 mt-0.5">
                     {powerOn
-                      ? `Le circuit est sous tension : observe les aiguilles et les mesures à droite (cible : ${montage.targetVoltage} V).`
-                      : `Ton câblage est correct ! Tu peux maintenant mettre sous tension (cible : ${montage.targetVoltage} V).`}
+                      ? `Le circuit est sous tension : observe les aiguilles et les mesures à droite (cible : ${displayTargetU} V).`
+                      : `Ton câblage est correct ! Tu peux maintenant mettre sous tension (cible : ${displayTargetU} V).`}
                   </p>
                 </div>
               </div>
