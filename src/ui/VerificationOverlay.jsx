@@ -2,6 +2,8 @@ import React from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Crosshair,
+  Eye,
   Power,
   ShieldAlert,
   Trash2,
@@ -35,12 +37,16 @@ export default function VerificationOverlay({
   wires,
   powerOn,
   onUnplugWire,
+  onLocateWire,
+  onShowStep,
+  practiceMode = false,
   onTurnPowerOn,
   onDismiss,
 }) {
   if (!result) return null;
 
-  const { status, errors = [], warnings = [], checklist = [], culpritWireIds = [] } = result;
+  const { status, errors = [], warnings = [], checklist = [], guidedSteps = [], culpritWireIds = [] } = result;
+  const missingGuided = guidedSteps.filter((g) => !g.done);
   const displayTargetU = sourceVoltage > 0 ? sourceVoltage : montage.category === 'elt_transfo_dc' ? (variant === 'R2' ? 0.05 : 0.25) : montage.targetVoltage;
 
   const edgeShadow =
@@ -81,7 +87,7 @@ export default function VerificationOverlay({
       )}
 
       {/* Top-center floating feedback card */}
-      <div className="absolute top-4 left-1/2 -translate-x-1/2 w-[92%] max-w-lg pointer-events-auto">
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 w-[94%] max-w-lg max-h-[calc(100%-76px)] overflow-y-auto pointer-events-auto">
         {status === 'valid' && (
           <div className="rounded-2xl bg-emerald-950/95 border-2 border-emerald-400 p-3.5 shadow-2xl text-emerald-50">
             <div className="flex items-start justify-between gap-3">
@@ -184,15 +190,29 @@ export default function VerificationOverlay({
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {culpritWires.map((w) => (
-                    <button
-                      key={w.id}
-                      type="button"
-                      onClick={() => onUnplugWire(w.id)}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-semibold transition"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      Retirer : {formatTerminalName(w.from)} ⟷ {formatTerminalName(w.to)}
-                    </button>
+                    <div key={w.id} className="flex flex-wrap items-center gap-1.5">
+                      {onLocateWire && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onLocateWire(w);
+                            onDismiss();
+                          }}
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-red-400/60 text-red-100 text-[11px] font-semibold transition"
+                        >
+                          <Crosshair className="w-3 h-3 text-red-300" />
+                          Localiser
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onUnplugWire(w.id)}
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-semibold transition"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Retirer : {formatTerminalName(w.from)} ⟷ {formatTerminalName(w.to)}
+                      </button>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -209,14 +229,49 @@ export default function VerificationOverlay({
                   <h3 className="text-sm font-bold text-sky-200">
                     Câblage incomplet — voici ce qu&apos;il manque :
                   </h3>
-                  <ul className="mt-1.5 space-y-1 text-xs text-slate-200">
-                    {missingItems.map((item) => (
-                      <li key={item.id} className="flex items-start gap-1.5">
-                        <span className="text-amber-400 font-bold">•</span>
-                        <span>{item.label}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  {!practiceMode && missingGuided.length > 0 && onShowStep ? (
+                    <ul className="mt-1.5 space-y-1.5 text-xs text-slate-200">
+                      {missingGuided.slice(0, 5).map((step) => (
+                        <li
+                          key={step.id}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/80 border border-slate-700/70 px-2 py-1.5"
+                        >
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: step.color }}
+                            />
+                            <span className="leading-snug">{step.label}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onShowStep(step);
+                              onDismiss();
+                            }}
+                            className="flex items-center gap-1 px-2 py-1 rounded-md bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold shrink-0 transition"
+                          >
+                            <Eye className="w-3 h-3" />
+                            Voir
+                          </button>
+                        </li>
+                      ))}
+                      {missingGuided.length > 5 && (
+                        <li className="text-[11px] text-slate-400 pl-1">
+                          + {missingGuided.length - 5} autre(s) étape(s) restante(s)
+                        </li>
+                      )}
+                    </ul>
+                  ) : (
+                    <ul className="mt-1.5 space-y-1 text-xs text-slate-200">
+                      {missingItems.map((item) => (
+                        <li key={item.id} className="flex items-start gap-1.5">
+                          <span className="text-amber-400 font-bold">•</span>
+                          <span>{item.label}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {warnings.length > 0 && (
                     <div className="mt-2 space-y-1">
                       {warnings.map((w) => (

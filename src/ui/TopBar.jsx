@@ -25,10 +25,10 @@ export default function TopBar({
   onToggleSidebar,
 }) {
   return (
-    <header className="shrink-0 flex items-center justify-between gap-2 px-4 py-2 bg-slate-950 border-b border-slate-800 text-slate-100 z-20">
+    <header className="shrink-0 flex items-center justify-between gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 bg-slate-950 border-b border-slate-800 text-slate-100 z-20">
       {/* Left: Brand + Montage Picker + Variant Dropdown */}
-      <div className="flex items-center gap-2.5 min-w-0">
-        <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-2.5 min-w-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-400">
             <Zap className="w-4 h-4" />
           </div>
@@ -43,7 +43,7 @@ export default function TopBar({
         <button
           type="button"
           onClick={onOpenSelector}
-          className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition min-w-0 ${
+          className={`flex items-center gap-2 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-semibold border transition min-w-0 ${
             activeTab === 'trainer'
               ? montage.eltOnly
                 ? 'bg-red-950/70 border-red-400/70 text-red-50 hover:bg-red-900/70'
@@ -61,7 +61,7 @@ export default function TopBar({
           >
             {montage.code}
           </span>
-          <span className="truncate max-w-[160px] md:max-w-[220px]">{montage.shortTitle}</span>
+          <span className="truncate max-w-[60px] sm:max-w-[160px] md:max-w-[220px]">{montage.shortTitle}</span>
           <ChevronDown className="w-3.5 h-3.5 text-slate-300 shrink-0" />
         </button>
 
@@ -69,7 +69,7 @@ export default function TopBar({
           <select
             value={variant || montage.defaultVariant}
             onChange={(e) => onChangeVariant(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-amber-400/50 text-xs font-semibold text-amber-300 focus:outline-none shrink-0"
+            className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-900 border border-amber-400/50 text-xs font-semibold text-amber-300 focus:outline-none shrink-0 max-w-[68px] sm:max-w-none truncate"
             title="Choisir la variante de charge"
           >
             {montage.variants.map((v) => (
@@ -86,7 +86,7 @@ export default function TopBar({
         <button
           type="button"
           onClick={() => onChangeTab(activeTab === 'sandbox' ? 'trainer' : 'sandbox')}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
+          className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${
             activeTab === 'sandbox'
               ? 'bg-amber-500 text-slate-950 border-amber-300'
               : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
@@ -101,32 +101,33 @@ export default function TopBar({
           <button
             type="button"
             onClick={() => onChangeCameraMode('orbit')}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition ${
+            className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-xs font-medium transition ${
               cameraMode === 'orbit'
                 ? 'bg-sky-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            <Camera className="w-3.5 h-3.5" />
+            <Camera className="hidden sm:block w-3.5 h-3.5" />
             3D
           </button>
           <button
             type="button"
             onClick={() => onChangeCameraMode('top')}
-            className={`px-2.5 py-1 rounded-md text-xs font-medium transition ${
+            className={`px-2 sm:px-2.5 py-1 rounded-md text-xs font-medium transition ${
               cameraMode === 'top'
                 ? 'bg-sky-600 text-white shadow-sm'
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            Vue Haut
+            <span className="sm:hidden">Haut</span>
+            <span className="hidden sm:inline">Vue Haut</span>
           </button>
         </div>
 
         <button
           type="button"
           onClick={onToggleSidebar}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition"
+          className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition"
           title={sidebarOpen ? 'Masquer le panneau latéral' : 'Afficher le panneau latéral'}
         >
           {sidebarOpen ? (

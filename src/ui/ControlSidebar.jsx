@@ -54,6 +54,7 @@ export default function ControlSidebar({
   onFocusMeter,
   hoveredStep = null,
   onHoverStep,
+  onFocusStep,
   oscMode = 'xy',
   onChangeOscMode,
   validation,
@@ -299,7 +300,7 @@ export default function ControlSidebar({
               {!practiceMode && guided.length > 0 && (
                 <>
                   <div className="flex items-center justify-between text-[10px] text-slate-400 px-0.5">
-                    <span>Survolez une étape pour illuminer les bornes 3D</span>
+                    <span>Survolez ou touchez une étape pour la voir en 3D</span>
                     <span className="font-mono font-bold text-emerald-400">
                       {doneCount}/{guided.length}
                     </span>
@@ -312,6 +313,7 @@ export default function ControlSidebar({
                           key={step.id}
                           onMouseEnter={() => onHoverStep && onHoverStep(step)}
                           onMouseLeave={() => onHoverStep && onHoverStep(null)}
+                          onClick={() => onFocusStep && onFocusStep(step)}
                           className={`flex items-center gap-2 rounded-lg px-2 py-1.5 border cursor-pointer transition leading-snug ${
                             isHovered
                               ? 'bg-sky-950/90 border-sky-400 text-white shadow-sm shadow-sky-500/30'

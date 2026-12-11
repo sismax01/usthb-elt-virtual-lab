@@ -28,16 +28,38 @@ const FOCUS_X = {
  * - Offsets zoomed meter slightly to the right on desktop so the top-left MeterZoomHUD never overlaps the dial.
  * - Cancels transition immediately when user interacts with OrbitControls.
  */
+const _navFwd = new THREE.Vector3();
+const _navRight = new THREE.Vector3();
+const _navDelta = new THREE.Vector3();
+const _navToCam = new THREE.Vector3();
+
 function CameraRig({
   cameraMode,
   cameraFocus = 'center',
+  cameraResetNonce = 0,
   focusedMeterPos = null,
+  panTargetPoint = null,
+  navVelocityRef = null,
+  wakeNavRef = null,
   controlsRef,
   isTransitioningRef,
 }) {
   const { camera, size, invalidate } = useThree();
   const desiredPos = useRef(new THREE.Vector3(0, 0.92, 1.08));
   const desiredTarget = useRef(new THREE.Vector3(0, 0.05, 0.02));
+  const lastPanTsRef = useRef(null);
+
+  // Register wake callback so pressing MobileNavPad buttons wakes frameloop="demand" with 0 React re-renders
+  useEffect(() => {
+    if (!wakeNavRef) return undefined;
+    wakeNavRef.current = () => {
+      isTransitioningRef.current = false;
+      invalidate();
+    };
+    return () => {
+      if (wakeNavRef) wakeNavRef.current = null;
+    };
+  }, [wakeNavRef, isTransitioningRef, invalidate]);
 
   useEffect(() => {
     if (focusedMeterPos) {
@@ -60,11 +82,75 @@ function CameraRig({
     }
     isTransitioningRef.current = true;
     invalidate();
-  }, [cameraMode, cameraFocus, focusedMeterPos, size.width, size.height, isTransitioningRef, invalidate]);
+  }, [cameraMode, cameraFocus, cameraResetNonce, focusedMeterPos, size.width, size.height, isTransitioningRef, invalidate]);
 
-  useFrame((_, delta) => {
+  // Smoothly pan camera to a specific bench point (e.g., tapping "Voir" or "Localiser")
+  useEffect(() => {
+    if (!panTargetPoint || focusedMeterPos) return;
+    if (lastPanTsRef.current === panTargetPoint.ts) return;
+    lastPanTsRef.current = panTargetPoint.ts;
+    const tx = Math.max(-0.82, Math.min(0.82, panTargetPoint.x));
+    const tz = Math.max(-0.34, Math.min(0.42, panTargetPoint.z));
+    const curTarget = controlsRef.current ? controlsRef.current.target : desiredTarget.current;
+    const offX = camera.position.x - curTarget.x;
+    const offY = camera.position.y - curTarget.y;
+    const offZ = camera.position.z - curTarget.z;
+    desiredTarget.current.set(tx, 0.04, tz);
+    desiredPos.current.set(tx + offX, 0.04 + offY, tz + offZ);
+    isTransitioningRef.current = true;
+    invalidate();
+  }, [panTargetPoint, focusedMeterPos, camera, controlsRef, isTransitioningRef, invalidate]);
+
+  useFrame((_, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.05);
+
+    // 1. Zero-lag 4-way D-Pad / Zoom hold-to-glide (only runs while thumb is pressed)
+    const vel = navVelocityRef?.current;
+    if (vel && (vel.vx !== 0 || vel.vz !== 0 || vel.vZoom !== 0) && controlsRef.current) {
+      isTransitioningRef.current = false;
+      const target = controlsRef.current.target;
+
+      if (vel.vx !== 0 || vel.vz !== 0) {
+        _navRight.setFromMatrixColumn(camera.matrixWorld, 0);
+        _navRight.y = 0;
+        if (_navRight.lengthSq() < 1e-6) _navRight.set(1, 0, 0);
+        else _navRight.normalize();
+        _navFwd.set(_navRight.z, 0, -_navRight.x);
+
+        const panSpeed = 0.85 * dt;
+        _navDelta
+          .set(0, 0, 0)
+          .addScaledVector(_navRight, vel.vx * panSpeed)
+          .addScaledVector(_navFwd, -vel.vz * panSpeed);
+
+        const nextTx = Math.max(-0.85, Math.min(0.85, target.x + _navDelta.x));
+        const nextTz = Math.max(-0.36, Math.min(0.44, target.z + _navDelta.z));
+        const dx = nextTx - target.x;
+        const dz = nextTz - target.z;
+        target.x = nextTx;
+        target.z = nextTz;
+        camera.position.x += dx;
+        camera.position.z += dz;
+      }
+
+      if (vel.vZoom !== 0) {
+        _navToCam.subVectors(camera.position, target);
+        const curDist = _navToCam.length();
+        const nextDist = Math.max(0.42, Math.min(3.2, curDist * (1 + vel.vZoom * dt * 1.15)));
+        if (curDist > 1e-4) {
+          _navToCam.multiplyScalar(nextDist / curDist);
+          camera.position.copy(target).add(_navToCam);
+        }
+      }
+
+      controlsRef.current.update();
+      invalidate();
+      return;
+    }
+
+    // 2. Smooth preset / focus / locate transition
     if (!isTransitioningRef.current) return;
-    const t = Math.min(1, Math.min(delta, 0.05) * 10);
+    const t = Math.min(1, dt * 10);
     camera.position.lerp(desiredPos.current, t);
     if (controlsRef.current) {
       controlsRef.current.target.lerp(desiredTarget.current, t);
@@ -88,7 +174,11 @@ function CameraRig({
 export default function LabScene({
   cameraMode,
   cameraFocus = 'center',
+  cameraResetNonce = 0,
   focusedMeterId = null,
+  panTargetPoint = null,
+  navVelocityRef = null,
+  wakeNavRef = null,
   onZoomInstrument,
   interactionMode,
   activeWireColor,
@@ -200,6 +290,7 @@ export default function LabScene({
         if (selectedTerminal && onSelectTerminal) {
           onSelectTerminal(null);
         }
+        if (onHoverWire) onHoverWire(null);
       }}
     >
       {/* Crisp 3-point USTHB lab daylight — ZERO shadows + frameloop="demand" keeps PC cool! */}
@@ -211,7 +302,11 @@ export default function LabScene({
       <CameraRig
         cameraMode={cameraMode}
         cameraFocus={cameraFocus}
+        cameraResetNonce={cameraResetNonce}
         focusedMeterPos={focusedMeterPos}
+        panTargetPoint={panTargetPoint}
+        navVelocityRef={navVelocityRef}
+        wakeNavRef={wakeNavRef}
         controlsRef={controlsRef}
         isTransitioningRef={isTransitioningRef}
       />

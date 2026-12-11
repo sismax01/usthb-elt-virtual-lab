@@ -8,8 +8,10 @@ import SandboxSidebar from './ui/SandboxSidebar.jsx';
 import EntrySelector from './ui/EntrySelector.jsx';
 import VerificationOverlay from './ui/VerificationOverlay.jsx';
 import MeterZoomHUD from './ui/MeterZoomHUD.jsx';
+import MobileNavPad from './ui/MobileNavPad.jsx';
+import { AlertTriangle, Crosshair, Eye, ShieldAlert, X } from 'lucide-react';
 
-import { INSTRUMENT_LIST } from './montages/instrumentCatalog.js';
+import { INSTRUMENT_LIST, getTerminalWorldPosition } from './montages/instrumentCatalog.js';
 import { MONTAGES_BY_ID } from './montages/montagesRegistry.js';
 import { validateMontage } from './engine/netlistValidator.js';
 import { getMeterMaxCalibre, isAnalogMeterBase, solveMontageCircuit } from './engine/circuitSolver.js';
@@ -30,9 +32,25 @@ export default function App() {
   const [showEntrySelector, setShowEntrySelector] = useState(true);
   const [hasPickedOnce, setHasPickedOnce] = useState(false);
   const [activeTab, setActiveTab] = useState('trainer');
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 900 : true
+  );
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 900 : true
   );
+  const [showNavPad, setShowNavPad] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 900 : false
+  );
+  const [panTargetPoint, setPanTargetPoint] = useState(null);
+  const [cameraResetNonce, setCameraResetNonce] = useState(0);
+  const navVelocityRef = useRef({ vx: 0, vz: 0, vZoom: 0 });
+  const wakeNavRef = useRef(null);
+
+  useEffect(() => {
+    const onResize = () => setIsDesktop(window.innerWidth >= 900);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const [montageId, setMontageId] = useState('tp1_mono_simple');
   const [variant, setVariant] = useState('R');
@@ -124,7 +142,9 @@ export default function App() {
       }
       return seeded;
     });
+    setPanTargetPoint(null);
     setCameraFocus('center');
+    setCameraResetNonce((n) => n + 1);
     setActiveTab('trainer');
     setShowEntrySelector(false);
     setHasPickedOnce(true);
@@ -206,6 +226,7 @@ export default function App() {
       const nextColor = WIRE_COLORS[(curIdx + 1) % WIRE_COLORS.length].hex;
       setActiveWireColor(nextColor);
       setSelectedTerminal(null);
+      setHoveredStep(null);
     },
     [selectedTerminal, activeWireColor, setActiveWires]
   );
@@ -244,7 +265,9 @@ export default function App() {
   }, [setActiveWires]);
 
   const handleResetPositions = useCallback(() => {
+    setPanTargetPoint(null);
     setCameraFocus('center');
+    setCameraResetNonce((n) => n + 1);
     if (activeTab === 'trainer') {
       setTrainerPositions(montage.getDefaultPositions(variant));
     } else {
@@ -359,8 +382,55 @@ export default function App() {
   }, []);
 
   const handleVerifyMontage = useCallback(() => {
+    setFocusedMeterId(null);
     setVerificationResult({ ...validation, checkedAt: Date.now() });
-  }, [validation]);
+    if (!isDesktop) setSidebarOpen(false);
+  }, [validation, isDesktop]);
+
+  const panToTerminalPair = useCallback(
+    (fromId, toId) => {
+      const parsePos = (fullId) => {
+        if (!fullId || !fullId.includes(':')) return null;
+        const [instId, termId] = fullId.split(':');
+        return getTerminalWorldPosition(instId, termId, activePositions);
+      };
+      const p1 = parsePos(fromId);
+      const p2 = parsePos(toId);
+      if (p1 && p2) {
+        setPanTargetPoint({ x: (p1[0] + p2[0]) * 0.5, z: (p1[2] + p2[2]) * 0.5, ts: Date.now() });
+      } else if (p1) {
+        setPanTargetPoint({ x: p1[0], z: p1[2], ts: Date.now() });
+      } else if (p2) {
+        setPanTargetPoint({ x: p2[0], z: p2[2], ts: Date.now() });
+      }
+    },
+    [activePositions]
+  );
+
+  const handleFocusStep = useCallback(
+    (step) => {
+      if (!step) {
+        setHoveredStep(null);
+        return;
+      }
+      setFocusedMeterId(null);
+      setHoveredStep((prev) => (prev?.id === step.id ? null : step));
+      panToTerminalPair(step.from, step.to);
+      if (!isDesktop) setSidebarOpen(false);
+    },
+    [panToTerminalPair, isDesktop]
+  );
+
+  const handleLocateWire = useCallback(
+    (wire) => {
+      if (!wire) return;
+      setFocusedMeterId(null);
+      setHoveredWireId(wire.id);
+      panToTerminalPair(wire.from, wire.to);
+      if (!isDesktop) setSidebarOpen(false);
+    },
+    [panToTerminalPair, isDesktop]
+  );
 
   const handleTogglePower = useCallback(() => {
     setPowerOn((prev) => {
@@ -389,12 +459,17 @@ export default function App() {
   }, [sourceVoltage, montage.id, montage.maxSafeVoltage, montage.targetVoltage, montage.category, variant]);
 
   const activeCulpritWireIds =
-    activeTab === 'trainer' && verificationResult?.status === 'danger'
-      ? verificationResult.culpritWireIds || []
+    activeTab === 'trainer' &&
+    (verificationResult?.status === 'danger' ||
+      (!practiceMode && validation.status === 'danger') ||
+      (validation.status === 'danger' &&
+        Boolean(hoveredWireId) &&
+        (validation.culpritWireIds || []).includes(hoveredWireId)))
+      ? verificationResult?.culpritWireIds || validation.culpritWireIds || []
       : [];
 
   return (
-    <div className="flex flex-col w-screen h-screen overflow-hidden bg-slate-900">
+    <div className="flex flex-col w-screen h-dvh overflow-hidden bg-slate-900">
       <TopBar
         activeTab={activeTab}
         onChangeTab={(t) => {
@@ -407,7 +482,7 @@ export default function App() {
         onChangeVariant={handleChangeVariant}
         onOpenSelector={() => setShowEntrySelector(true)}
         cameraMode={cameraMode}
-        onChangeCameraMode={(m) => { setFocusedMeterId(null); setCameraMode(m); }}
+        onChangeCameraMode={(m) => { setFocusedMeterId(null); setPanTargetPoint(null); setCameraMode(m); }}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
       />
@@ -417,8 +492,12 @@ export default function App() {
           <LabScene
             cameraMode={cameraMode}
             cameraFocus={cameraFocus}
+            cameraResetNonce={cameraResetNonce}
             focusedMeterId={activeTab === 'trainer' ? focusedMeterId : null}
-            onZoomInstrument={(id) => setFocusedMeterId((prev) => (prev === id ? null : id))}
+            panTargetPoint={panTargetPoint}
+            navVelocityRef={navVelocityRef}
+            wakeNavRef={wakeNavRef}
+            onZoomInstrument={(id) => { setPanTargetPoint(null); setFocusedMeterId((prev) => (prev === id ? null : id)); }}
             interactionMode={interactionMode}
             activeWireColor={activeWireColor}
             showLabels={showLabels}
@@ -446,6 +525,99 @@ export default function App() {
             }
           />
 
+          {activeTab === 'trainer' &&
+            !verificationResult &&
+            !focusedMeterId &&
+            (!sidebarOpen || !isDesktop) &&
+            !practiceMode && (() => {
+              const culpritWires = trainerWires.filter((w) =>
+                (validation.culpritWireIds || []).includes(w.id)
+              );
+              const guided = validation.guidedSteps || [];
+              const doneCount = guided.filter((g) => g.done).length;
+              const nextStep = guided.find((g) => !g.done) || null;
+
+              if (validation.status === 'danger' && validation.errors?.length > 0) {
+                const err = validation.errors[0];
+                return (
+                  <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-md flex justify-center">
+                    <div className="pointer-events-auto flex items-center gap-2 px-2.5 py-1.5 rounded-2xl bg-red-950/95 border border-red-500/80 shadow-xl text-red-50 text-[11px]">
+                      <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+                      <span className="truncate font-semibold">{err.title}</span>
+                      {culpritWires[0] && (
+                        <button
+                          type="button"
+                          onClick={() => handleLocateWire(culpritWires[0])}
+                          className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-bold shrink-0"
+                        >
+                          <Crosshair className="w-3 h-3" />
+                          Voir
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleVerifyMontage}
+                        className="px-2 py-0.5 rounded-lg bg-slate-900/90 border border-red-400/50 text-red-200 font-semibold shrink-0"
+                      >
+                        Détails
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
+              if (validation.status === 'warning' && validation.warnings?.length > 0) {
+                const warn = validation.warnings[0];
+                return (
+                  <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-md flex justify-center">
+                    <div className="pointer-events-auto flex items-center gap-2 px-2.5 py-1.5 rounded-2xl bg-amber-950/95 border border-amber-400/70 shadow-xl text-amber-50 text-[11px]">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span className="truncate font-semibold">{warn.title}</span>
+                      <button
+                        type="button"
+                        onClick={handleVerifyMontage}
+                        className="px-2 py-0.5 rounded-lg bg-amber-500 text-slate-950 font-bold shrink-0"
+                      >
+                        Détails
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
+              if (nextStep) {
+                const isShowing = hoveredStep?.id === nextStep.id;
+                return (
+                  <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-md flex justify-center">
+                    <div className="pointer-events-auto flex items-center gap-2 px-2.5 py-1.5 rounded-2xl bg-slate-950/95 border border-sky-400/50 shadow-xl text-slate-100 text-[11px]">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/50"
+                        style={{ backgroundColor: nextStep.color }}
+                      />
+                      <span className="text-[10px] font-mono font-bold text-sky-300 shrink-0">
+                        {doneCount + 1}/{guided.length}
+                      </span>
+                      <span className="truncate font-medium">{nextStep.label}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleFocusStep(nextStep)}
+                        className={`flex items-center gap-1 px-2 py-0.5 rounded-lg font-bold shrink-0 transition ${
+                          isShowing
+                            ? 'bg-amber-500 text-slate-950'
+                            : 'bg-sky-600 hover:bg-sky-500 text-white'
+                        }`}
+                      >
+                        {isShowing ? <X className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        {isShowing ? 'Masquer' : 'Voir'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
+              return null;
+            })()}
+
           {activeTab === 'trainer' && (
             <VerificationOverlay
               result={verificationResult}
@@ -454,9 +626,26 @@ export default function App() {
               sourceVoltage={sourceVoltage}
               wires={trainerWires}
               powerOn={powerOn}
+              practiceMode={practiceMode}
               onUnplugWire={handleUnplugWire}
+              onLocateWire={handleLocateWire}
+              onShowStep={handleFocusStep}
               onTurnPowerOn={handleTurnPowerOnFromOverlay}
               onDismiss={() => setVerificationResult(null)}
+            />
+          )}
+
+          {showNavPad && !focusedMeterId && !verificationResult && (
+            <MobileNavPad
+              navVelocityRef={navVelocityRef}
+              hasSelectedTerminal={Boolean(selectedTerminal)}
+              onWakeNav={() => wakeNavRef.current && wakeNavRef.current()}
+              onResetCenter={() => {
+                setFocusedMeterId(null);
+                setPanTargetPoint(null);
+                setCameraFocus('center');
+                setCameraResetNonce((n) => n + 1);
+              }}
             />
           )}
 
@@ -480,7 +669,7 @@ export default function App() {
             activeWireColor={activeWireColor}
             onChangeWireColor={setActiveWireColor}
             cameraFocus={cameraFocus}
-            onChangeCameraFocus={(f) => { setFocusedMeterId(null); setCameraFocus(f); }}
+            onChangeCameraFocus={(f) => { setFocusedMeterId(null); setPanTargetPoint(null); setCameraFocus(f); setCameraResetNonce((n) => n + 1); }}
             showLabels={showLabels}
             onToggleLabels={() => setShowLabels((s) => !s)}
             onClearWires={handleClearWires}
@@ -489,11 +678,38 @@ export default function App() {
             wireCount={activeWires.length}
             selectedTerminal={selectedTerminal}
             onCancelSelection={() => setSelectedTerminal(null)}
+            showNavPad={showNavPad}
+            onToggleNavPad={() => setShowNavPad((v) => !v)}
           />
         </main>
 
+        {sidebarOpen && !isDesktop && (
+          <div
+            className="fixed inset-0 z-[35] bg-slate-950/60"
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
+
         {sidebarOpen && (
-          <div className="w-80 shrink-0 h-full border-l border-slate-800 bg-slate-950 overflow-y-auto">
+          <div
+            className={
+              isDesktop
+                ? 'w-80 shrink-0 h-full border-l border-slate-800 bg-slate-950 overflow-y-auto'
+                : 'fixed top-0 right-0 bottom-0 z-40 w-[86vw] max-w-80 border-l border-slate-700 bg-slate-950/95 shadow-2xl overflow-y-auto'
+            }
+          >
+            {!isDesktop && (
+              <div className="sticky top-0 z-10 flex items-center justify-between px-3 py-2 bg-slate-950/95 border-b border-slate-800">
+                <span className="text-xs font-bold text-sky-300">Panneau TP ELT</span>
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(false)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-semibold text-slate-200"
+                >
+                  Fermer ✕
+                </button>
+              </div>
+            )}
             {activeTab === 'trainer' ? (
               <ControlSidebar
                 montage={montage}
@@ -516,9 +732,14 @@ export default function App() {
                 manualCalibre={manualCalibre}
                 onToggleManualCalibre={handleToggleManualCalibre}
                 focusedMeterId={focusedMeterId}
-                onFocusMeter={setFocusedMeterId}
+                onFocusMeter={(id) => {
+                  setPanTargetPoint(null);
+                  setFocusedMeterId(id);
+                  if (!isDesktop && id) setSidebarOpen(false);
+                }}
                 hoveredStep={hoveredStep}
                 onHoverStep={setHoveredStep}
+                onFocusStep={handleFocusStep}
                 oscMode={oscMode}
                 onChangeOscMode={setOscMode}
                 validation={validation}

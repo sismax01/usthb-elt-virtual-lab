@@ -4,6 +4,8 @@ import { Html } from '@react-three/drei';
 import { BadgeSprite } from './spriteBadge.jsx';
 
 const NO_RAYCAST = () => null;
+const HITBOX_RADIUS =
+  typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 0.032 : 0.024;
 
 /**
  * Context providing the currently hovered checklist wiring step:
@@ -87,7 +89,7 @@ export default function TerminalSocket({
           onPointerOver={handleEnter}
           onPointerOut={handleLeave}
         >
-          <sphereGeometry args={[0.024, 10, 10]} />
+          <sphereGeometry args={[HITBOX_RADIUS, 10, 10]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
 

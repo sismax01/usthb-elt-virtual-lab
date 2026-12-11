@@ -3,6 +3,7 @@ import {
   Cable,
   ChevronLeft,
   ChevronRight,
+  Gamepad2,
   Move,
   RotateCcw,
   ShieldCheck,
@@ -43,6 +44,8 @@ export default function BottomToolDock({
   wireCount,
   selectedTerminal,
   onCancelSelection,
+  showNavPad = false,
+  onToggleNavPad,
 }) {
   return (
     <div className="pointer-events-none absolute bottom-3 left-0 right-0 flex flex-col items-center gap-1.5 px-2 z-10">
@@ -66,9 +69,9 @@ export default function BottomToolDock({
       )}
 
       {/* Main Floating Tool Dock */}
-      <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-2xl sm:rounded-full bg-slate-950/95 border border-slate-700/90 shadow-2xl text-slate-100 max-w-full">
+      <div className="pointer-events-auto flex flex-nowrap min-[900px]:flex-wrap items-center min-[900px]:justify-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-2xl min-[900px]:rounded-full bg-slate-950/95 border border-slate-700/90 shadow-2xl text-slate-100 max-w-full overflow-x-auto">
         {/* Wire / Move / Unplug mode switcher */}
-        <div className="flex items-center rounded-full bg-slate-900 p-0.5 border border-slate-800">
+        <div className="flex items-center rounded-full bg-slate-900 p-0.5 border border-slate-800 shrink-0">
           <button
             type="button"
             onClick={() => onChangeInteractionMode('wire')}
@@ -112,7 +115,7 @@ export default function BottomToolDock({
           <button
             type="button"
             onClick={onVerifyMontage}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow transition"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow transition shrink-0"
             title="Vérifier mon montage"
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -122,7 +125,7 @@ export default function BottomToolDock({
 
         {/* Mobile / Quick Bench Pan: Gauche | Centre | Droite */}
         <div
-          className="flex items-center rounded-full bg-slate-900 p-0.5 border border-slate-800"
+          className="flex items-center rounded-full bg-slate-900 p-0.5 border border-slate-800 shrink-0"
           title="Déplacer la vue sur la paillasse (pratique sur téléphone)"
         >
           <button
@@ -165,8 +168,25 @@ export default function BottomToolDock({
           </button>
         </div>
 
-        {/* 8 Distinct High-Contrast Wire Color Dots */}
-        <div className="flex items-center gap-1 px-1" title="Couleur du prochain câble (rotation auto)">
+        {/* Compact single color-cycle dot on mobile (<640px) */}
+        <button
+          type="button"
+          onClick={() => {
+            const idx = WIRE_COLORS.findIndex((c) => c.hex === activeWireColor);
+            onChangeWireColor(WIRE_COLORS[(idx + 1) % WIRE_COLORS.length].hex);
+          }}
+          className="sm:hidden flex items-center justify-center p-1.5 rounded-full bg-slate-900 border border-slate-800 shrink-0"
+          title="Changer la couleur du câble"
+          aria-label="Changer la couleur du câble"
+        >
+          <span
+            className="w-3.5 h-3.5 rounded-full ring-2 ring-white/80"
+            style={{ backgroundColor: activeWireColor }}
+          />
+        </button>
+
+        {/* 8 Distinct High-Contrast Wire Color Dots (desktop) */}
+        <div className="hidden sm:flex items-center gap-1 px-1 shrink-0" title="Couleur du prochain câble (rotation auto)">
           {WIRE_COLORS.map((c) => (
             <button
               key={c.id}
@@ -183,11 +203,28 @@ export default function BottomToolDock({
           ))}
         </div>
 
+        {/* 4-Way Camera Nav Pad Toggle */}
+        {onToggleNavPad && (
+          <button
+            type="button"
+            onClick={onToggleNavPad}
+            className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium border transition shrink-0 ${
+              showNavPad
+                ? 'bg-sky-600/25 text-sky-300 border-sky-400/60'
+                : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
+            }`}
+            title="Afficher / masquer le pavé de déplacement caméra"
+          >
+            <Gamepad2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Pavé</span>
+          </button>
+        )}
+
         {/* Labels Toggle */}
         <button
           type="button"
           onClick={onToggleLabels}
-          className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium border transition ${
+          className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium border transition shrink-0 ${
             showLabels
               ? 'bg-slate-800 text-amber-300 border-amber-400/50'
               : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
@@ -202,7 +239,7 @@ export default function BottomToolDock({
           type="button"
           onClick={onClearWires}
           disabled={wireCount === 0}
-          className="flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-slate-900 hover:bg-red-950 text-slate-300 hover:text-red-300 border border-slate-800 disabled:opacity-40 transition"
+          className="flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-slate-900 hover:bg-red-950 text-slate-300 hover:text-red-300 border border-slate-800 disabled:opacity-40 transition shrink-0"
           title="Effacer tous les câbles"
         >
           <Trash2 className="w-3.5 h-3.5" />
@@ -213,7 +250,7 @@ export default function BottomToolDock({
         <button
           type="button"
           onClick={onResetPositions}
-          className="p-1.5 rounded-full bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800 transition"
+          className="p-1.5 rounded-full bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800 transition shrink-0"
           title="Réinitialiser la position des appareils"
         >
           <RotateCcw className="w-3.5 h-3.5" />
