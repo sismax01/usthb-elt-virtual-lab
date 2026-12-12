@@ -4,6 +4,7 @@ import {
   ComplexMNA,
   c,
   cAbs,
+  cAdd,
   cConj,
   cMul,
   cPolar,
@@ -326,7 +327,7 @@ export function runComplexPhasorSolve({
       if (aWired && nA !== nC) {
         mna.addVoltageSource(`am:${instId}:A`, nA, nC, C0);
       }
-      if (tenWired && n10 !== nC) {
+      if (tenWired && n10 !== nC && !(aWired && n10 === nA)) {
         mna.addVoltageSource(`am:${instId}:10A`, n10, nC, C0);
       }
     } else if (base === 'voltmeter') {
@@ -338,19 +339,27 @@ export function runComplexPhasorSolve({
       const nI2 = getNode(`${instId}:I`);
       const nV1 = getNode(`${instId}:V_star`);
       const nV2 = getNode(`${instId}:V`);
+      const vPlusWired = wires.some((w) => w.from === `${instId}:V_star` || w.to === `${instId}:V_star`);
+      const vMinusWired = wires.some((w) => w.from === `${instId}:V` || w.to === `${instId}:V`);
       if (nI1 !== nI2) {
         mna.addVoltageSource(`wm:${instId}`, nI1, nI2, C0);
       }
-      mna.addImpedance(nV1, nV2, c(1e7, 0));
+      if (vPlusWired && vMinusWired) {
+        mna.addImpedance(nV1, nV2, c(1e7, 0));
+      }
     } else if (base === 'wattmeter_ganz') {
       const nI1 = getNode(`${instId}:I_star`);
       const nI2 = getNode(`${instId}:I`);
       const nV1 = getNode(`${instId}:U_star`);
       const nV2 = getNode(`${instId}:U`);
+      const vPlusWired = wires.some((w) => w.from === `${instId}:U_star` || w.to === `${instId}:U_star`);
+      const vMinusWired = wires.some((w) => w.from === `${instId}:U` || w.to === `${instId}:U`);
       if (nI1 !== nI2) {
         mna.addVoltageSource(`wm:${instId}`, nI1, nI2, C0);
       }
-      mna.addImpedance(nV1, nV2, c(1e7, 0));
+      if (vPlusWired && vMinusWired) {
+        mna.addImpedance(nV1, nV2, c(1e7, 0));
+      }
     } else if (base === 'alim_dc_variable') {
       const nPlus = getNode(`${instId}:PLUS`);
       const nMinus = getNode(`${instId}:MINUS`);
@@ -440,7 +449,10 @@ export function runComplexPhasorSolve({
       } else if (base === 'wattmeter' || base === 'wattmeter_ganz') {
         const vPlus = base === 'wattmeter' ? `${instId}:V_star` : `${instId}:U_star`;
         const vMinus = base === 'wattmeter' ? `${instId}:V` : `${instId}:U`;
-        const Vcoil = cSub(Vnode(vPlus), Vnode(vMinus));
+        const vWired =
+          wires.some((w) => w.from === vPlus || w.to === vPlus) &&
+          wires.some((w) => w.from === vMinus || w.to === vMinus);
+        const Vcoil = vWired ? cSub(Vnode(vPlus), Vnode(vMinus)) : C0;
         const Icoil = solved.branchCurrents.get(`wm:${instId}`) || C0;
         // Exact signed active power: P = Re(V_coil * conj(I_coil))
         // Automatically negative if I*/V* polarity is reversed!
@@ -451,6 +463,9 @@ export function runComplexPhasorSolve({
           Q: S_complex.im,
           I: cAbs(Icoil),
           V: cAbs(Vcoil),
+          Iphasor: Icoil,
+          Vphasor: Vcoil,
+          vWired,
         };
       } else if (base === 'oscilloscope') {
         const dVx = cSub(Vnode(`${instId}:X`), Vnode(`${instId}:GND`));
@@ -474,10 +489,12 @@ export function runComplexPhasorSolve({
   }
 
   let sourceCurrent = 0;
+  const sourceCurrentPhasors = {};
   if (solved.ok) {
     for (const [k, val] of solved.branchCurrents.entries()) {
       if (k.startsWith('src:')) {
         sourceCurrent = Math.max(sourceCurrent, cAbs(val));
+        sourceCurrentPhasors[k] = val;
       }
     }
   }
@@ -487,9 +504,180 @@ export function runComplexPhasorSolve({
     meterReadings,
     loadMetrics,
     sourceCurrent,
+    sourceCurrentPhasors,
     getNode,
     uf,
   };
+}
+
+/**
+ * Compares two complex phasors up to sign (p1 ≈ +p2 or p1 ≈ -p2).
+ */
+export function phasorMatchesUpToSign(p1, p2, tol = 0.03) {
+  if (!p1 || !p2) return false;
+  const mag2 = cAbs(p2);
+  if (mag2 < 1e-6) return false;
+  const diffPos = cAbs(cSub(p1, p2));
+  const diffNeg = cAbs(cAdd(p1, p2));
+  return Math.min(diffPos, diffNeg) / mag2 < tol;
+}
+
+/**
+ * Resolves physical meter roles by electrical topology rather than hardcoded #1/#2 IDs:
+ * - tp3_transfo_vide: priVm (across P1-P2 / Ph-N) vs secVm (across S1-S2)
+ * - tp3_transfo_cc: priAm (primary series) vs secAm (bridging S1-S2)
+ * - tp1_tri: cyclic (triW1, triW2) ordered relative to the 3rd reference phase
+ */
+export function resolveInstrumentRoles({ montage, instruments = [], wires = [], solved = null }) {
+  const vmIds = instruments.filter((id) => id.split('#')[0] === 'voltmeter');
+  const amIds = instruments.filter((id) => id.split('#')[0] === 'ammeter');
+  const wmIds = instruments.filter((id) => {
+    const b = id.split('#')[0];
+    return b === 'wattmeter' || b === 'wattmeter_ganz';
+  });
+
+  const allTerms = [];
+  for (const instId of instruments) {
+    const spec = getCatalogSpec(instId);
+    if (!spec) continue;
+    for (const t of spec.terminals) allTerms.push(`${instId}:${t.id}`);
+  }
+  const wiredTerms = new Set();
+  const uf = new UnionFind(allTerms);
+  const ufLowZ = new UnionFind(allTerms);
+  for (const w of wires) {
+    if (w.from && w.to) {
+      uf.union(w.from, w.to);
+      ufLowZ.union(w.from, w.to);
+      wiredTerms.add(w.from);
+      wiredTerms.add(w.to);
+    }
+  }
+  const hasWire = (t) => wiredTerms.has(t);
+  for (const am of amIds) {
+    if (hasWire(`${am}:A`)) ufLowZ.union(`${am}:A`, `${am}:COM`);
+    if (hasWire(`${am}:10A`)) ufLowZ.union(`${am}:10A`, `${am}:COM`);
+  }
+  for (const wm of wmIds) ufLowZ.union(`${wm}:I_star`, `${wm}:I`);
+
+  const sameP = (a1, a2, b1, b2) =>
+    (a1 === b1 && a2 === b2) || (a1 === b2 && a2 === b1);
+
+  let priVm = vmIds[0] || null;
+  let secVm = vmIds[1] || null;
+  let priAm = amIds[0] || null;
+  let secAm = amIds[1] || null;
+  let triW1 = wmIds[0] || null;
+  let triW2 = wmIds[1] || null;
+  let triRefLine = null;
+  const wmLines = {};
+
+  const txId = instruments.find((id) => id.split('#')[0] === 'transformateur_mono');
+  if (txId && montage?.id === 'tp3_transfo_vide' && vmIds.length >= 2) {
+    const s1r = ufLowZ.find(`${txId}:S1`);
+    const s2r = ufLowZ.find(`${txId}:S2`);
+    const p1r = ufLowZ.find(`${txId}:P1`);
+    const p2r = ufLowZ.find(`${txId}:P2`);
+    const srcId = instruments.find((id) => {
+      const b = id.split('#')[0];
+      return b === 'variac' || b === 'source_ac_monophase';
+    });
+    const phR = srcId ? ufLowZ.find(`${srcId}:Ph`) : null;
+    const nR = srcId ? ufLowZ.find(`${srcId}:N`) : null;
+
+    let detectedSec = null;
+    let detectedPri = null;
+    for (const vm of vmIds) {
+      if (!hasWire(`${vm}:V`) || !hasWire(`${vm}:COM`)) continue;
+      const vr = ufLowZ.find(`${vm}:V`);
+      const cr = ufLowZ.find(`${vm}:COM`);
+      if (vr === cr) continue;
+      if (s1r !== s2r && sameP(vr, cr, s1r, s2r)) {
+        detectedSec = vm;
+      } else if (
+        (p1r !== p2r && sameP(vr, cr, p1r, p2r)) ||
+        (phR && nR && phR !== nR && sameP(vr, cr, phR, nR))
+      ) {
+        detectedPri = vm;
+      }
+    }
+    if (detectedSec && !detectedPri) detectedPri = vmIds.find((v) => v !== detectedSec) || vmIds[0];
+    if (detectedPri && !detectedSec) detectedSec = vmIds.find((v) => v !== detectedPri) || vmIds[1];
+    if (detectedPri && detectedSec && detectedPri !== detectedSec) {
+      priVm = detectedPri;
+      secVm = detectedSec;
+    }
+  }
+
+  if (txId && montage?.id === 'tp3_transfo_cc' && amIds.length >= 2) {
+    const s1 = `${txId}:S1`;
+    const s2 = `${txId}:S2`;
+    let detectedSec = null;
+    for (const am of amIds) {
+      const tIn = hasWire(`${am}:10A`) ? `${am}:10A` : hasWire(`${am}:A`) ? `${am}:A` : null;
+      const tC = `${am}:COM`;
+      if (!tIn || !hasWire(tC)) continue;
+      if (sameP(uf.find(tIn), uf.find(tC), uf.find(s1), uf.find(s2))) {
+        detectedSec = am;
+        break;
+      }
+      // Also handle indirect secondary bridge via single ammeter
+      const ufTest = new UnionFind(allTerms);
+      for (const w of wires) if (w.from && w.to) ufTest.union(w.from, w.to);
+      if (!ufTest.connected(s1, s2)) {
+        ufTest.union(tIn, tC);
+        if (ufTest.connected(s1, s2)) {
+          detectedSec = am;
+          break;
+        }
+      }
+    }
+    if (detectedSec) {
+      secAm = detectedSec;
+      priAm = amIds.find((a) => a !== detectedSec) || amIds[0];
+    }
+  }
+
+  if (montage?.category === 'tp1_tri' && wmIds.length >= 2) {
+    for (const wmId of wmIds) {
+      let line = null;
+      for (const ln of ['L1', 'L2', 'L3']) {
+        if (ufLowZ.connected(`source_ac_triphase:${ln}`, `${wmId}:I_star`)) {
+          line = ln;
+          break;
+        }
+      }
+      if (!line && solved?.ok && solved.meterReadings?.[wmId]?.Iphasor) {
+        const wPhasor = solved.meterReadings[wmId].Iphasor;
+        if (cAbs(wPhasor) > 0.01) {
+          for (const ln of ['L1', 'L2', 'L3']) {
+            const srcP = solved.sourceCurrentPhasors?.[`src:source_ac_triphase:${ln}`];
+            if (phasorMatchesUpToSign(wPhasor, srcP, 0.04)) {
+              line = ln;
+              break;
+            }
+          }
+        }
+      }
+      wmLines[wmId] = line;
+    }
+    const l0 = wmLines[wmIds[0]];
+    const l1 = wmLines[wmIds[1]];
+    if (l0 && l1 && l0 !== l1) {
+      triRefLine = ['L1', 'L2', 'L3'].find((ln) => ln !== l0 && ln !== l1) || null;
+      // Cyclic 3-phase ordering relative to refLine so Q = sqrt(3)*(W1 - W2) has consistent sign
+      const cyclicFirst = triRefLine === 'L3' ? 'L1' : triRefLine === 'L1' ? 'L2' : 'L3';
+      if (l0 === cyclicFirst) {
+        triW1 = wmIds[0];
+        triW2 = wmIds[1];
+      } else {
+        triW1 = wmIds[1];
+        triW2 = wmIds[0];
+      }
+    }
+  }
+
+  return { priVm, secVm, priAm, secAm, triW1, triW2, triRefLine, wmLines };
 }
 
 /**
@@ -561,6 +749,27 @@ export function solveMontageCircuit({
     rheostatOhms,
   });
 
+  const resolvedRoles = resolveInstrumentRoles({ montage, instruments, wires, solved });
+  const roleRanges = { ...ranges };
+  if (
+    montage.id === 'tp3_transfo_vide' &&
+    resolvedRoles.priVm &&
+    resolvedRoles.secVm &&
+    resolvedRoles.priVm !== 'voltmeter#1'
+  ) {
+    roleRanges[resolvedRoles.priVm] = ranges['voltmeter#1'];
+    roleRanges[resolvedRoles.secVm] = ranges['voltmeter#2'];
+  }
+  if (
+    montage.id === 'tp3_transfo_cc' &&
+    resolvedRoles.priAm &&
+    resolvedRoles.secAm &&
+    resolvedRoles.priAm !== 'ammeter#1'
+  ) {
+    roleRanges[resolvedRoles.priAm] = ranges['ammeter#1'];
+    roleRanges[resolvedRoles.secAm] = ranges['ammeter#2'];
+  }
+
   const clampNeedle = (val) => Math.max(-0.12, Math.min(1.06, val));
   const needles = {};
   const overloads = { rheostat: false };
@@ -572,7 +781,7 @@ export function solveMontageCircuit({
     if (!isAnalogMeterBase(base)) continue;
 
     const r = solved.meterReadings[id];
-    const calSpec = resolveMeterCalibre(base, customCalibres[id] ?? ranges[id], { isDC });
+    const calSpec = resolveMeterCalibre(base, customCalibres[id] ?? roleRanges[id], { isDC });
     const { maxScale, N } = calSpec;
 
     if (!r) {
@@ -661,18 +870,28 @@ export function solveMontageCircuit({
     return b === 'wattmeter' || b === 'wattmeter_ganz';
   });
 
-  const U_meas = vmIds.length > 0 ? solved.meterReadings[vmIds[0]]?.value || 0 : rawU;
-  const I_meas = amIds.length > 0 ? solved.meterReadings[amIds[0]]?.value || 0 : 0;
+  const primaryVmId = resolvedRoles.priVm || vmIds[0];
+  const secondaryVmId = resolvedRoles.secVm || vmIds[1];
+  const primaryAmId = resolvedRoles.priAm || amIds[0];
+  const secondaryAmId = resolvedRoles.secAm || amIds[1];
+
+  const U_meas = primaryVmId ? solved.meterReadings[primaryVmId]?.value || 0 : rawU;
+  const U2_meas = secondaryVmId ? solved.meterReadings[secondaryVmId]?.value || 0 : 0;
+  const I_meas = primaryAmId ? solved.meterReadings[primaryAmId]?.value || 0 : 0;
+  const I2_meas = secondaryAmId ? solved.meterReadings[secondaryAmId]?.value || 0 : 0;
 
   let P_meas = 0;
   let S_meas = 0;
   let Q_meas = 0;
 
   if (montage.category === 'tp1_tri') {
-    const w1 = wmIds[0] ? solved.meterReadings[wmIds[0]]?.value || 0 : 0;
-    const w2 = wmIds[1] ? solved.meterReadings[wmIds[1]]?.value || 0 : 0;
+    const w1Id = resolvedRoles.triW1 || wmIds[0];
+    const w2Id = resolvedRoles.triW2 || wmIds[1];
+    const w1 = w1Id ? solved.meterReadings[w1Id]?.value || 0 : 0;
+    const w2 = w2Id ? solved.meterReadings[w2Id]?.value || 0 : 0;
     P_meas = w1 + w2;
-    Q_meas = Math.sqrt(3) * (w1 - w2);
+    const rawQ = Math.sqrt(3) * (w1 - w2);
+    Q_meas = Math.abs(rawQ) < 0.02 ? 0 : rawQ;
     S_meas = Math.sqrt(3) * U_meas * I_meas;
   } else if (montage.category === 'elt_boucherot') {
     const wB = wmIds[0] ? solved.meterReadings[wmIds[0]]?.value || 0 : 0;
@@ -745,11 +964,14 @@ export function solveMontageCircuit({
     energized: powerOn && rawU > 0,
     breakerTripped: false,
     U: U_meas,
+    U2: U2_meas,
     I: I_meas,
+    I2: I2_meas,
     P: P_meas,
     S: S_meas,
     Q: Q_meas,
     cosPhi,
+    resolvedRoles,
     meterReadings: solved.meterReadings,
     loadMetrics: solved.loadMetrics,
     needles,

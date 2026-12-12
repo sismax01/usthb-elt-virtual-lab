@@ -122,13 +122,14 @@ for (const v of ['RL', 'RC', 'LC', 'RLC']) {
 for (const v of ['R1', 'R2']) {
   const m = MONTAGES_BY_ID.elt_transfo_dc;
   const wires = m.getAutoWires(v);
-  const val = validateMontage({ montage: m, variant: v, wires, sourceVoltage: 3, powerOn: true });
-  assert.equal(val.status, 'valid', `ELT Transfo DC (${v}) must be valid`);
-  const sim = solveMontageCircuit({ montage: m, variant: v, wires, sourceVoltage: 3, powerOn: true, validation: val });
+  const uSafe = v === 'R2' ? 0.2 : 1.5;
+  const val = validateMontage({ montage: m, variant: v, wires, sourceVoltage: uSafe, powerOn: true });
+  assert.equal(val.status, 'valid', `ELT Transfo DC (${v}) must be valid at safe voltage ${uSafe}V`);
+  const sim = solveMontageCircuit({ montage: m, variant: v, wires, sourceVoltage: uSafe, powerOn: true, validation: val });
   const rMeas = sim.U / Math.max(sim.I, 1e-6);
   const expectedR = v === 'R2' ? 0.036 : 3.5;
   assert.ok(Math.abs(rMeas - expectedR) < 0.02, `Expected ${v}=${expectedR}Ω, got ${rMeas}`);
-  console.log(`  [PASS] #9 [ELT] Volt-Ampéremétrique (${v}): V=${sim.U.toFixed(1)}V, I=${sim.I.toFixed(2)}A, R=${rMeas.toFixed(2)}Ω`);
+  console.log(`  [PASS] #9 [ELT] Volt-Ampéremétrique (${v}): V=${sim.U.toFixed(2)}V, I=${sim.I.toFixed(2)}A, R=${rMeas.toFixed(3)}Ω`);
 }
 {
   const m = MONTAGES_BY_ID.elt_transfo_dc;
@@ -136,7 +137,7 @@ for (const v of ['R1', 'R2']) {
   const amontWires = m.getAutoWires('R1').map((w) =>
     w.id === 'dc-4' ? { ...w, to: 'alim_dc_variable:PLUS' } : w
   );
-  const val = validateMontage({ montage: m, variant: 'R1', wires: amontWires, sourceVoltage: 3, powerOn: true });
+  const val = validateMontage({ montage: m, variant: 'R1', wires: amontWires, sourceVoltage: 1.5, powerOn: true });
   assert.equal(val.status, 'warning', 'Montage Amont must trigger exam reminder warning');
   assert.ok(val.warnings.some((w) => w.code === 'DC_MONTAGE_AMONT'));
   console.log('  [PASS] #9b [ELT] Montage Amont flagged with DC_MONTAGE_AMONT reminder');
@@ -551,4 +552,229 @@ console.log('\n=== 5. Exact 3D Socket Alignment & Auto-Wire Terminal Integrity A
   console.log('  [PASS] All 17 3D models have 0.0mm socket alignment and all 10 Auto-Wire solutions reference valid terminals!');
 }
 
-console.log('\nALL STEP 8 CHECKS PASSED!');
+
+console.log('\n=== 6. Master v3 Adversarial Edge-Case & Order-Independence Suite ===');
+
+// 4.1 Order-Independent Valid Permutations (reversed series order C->R, meters on neutral return side)
+{
+  const m = MONTAGES_BY_ID.tp1_mono_serie;
+  const altSeries = [
+    { id: 'p1', from: 'variac:Ph', to: 'condensateur_8uf:C2', color: '#dc2626' },
+    { id: 'p2', from: 'condensateur_8uf:C1', to: 'rheostat:S', color: '#ea580c' },
+    { id: 'p3', from: 'rheostat:E', to: 'ammeter:A', color: '#f59e0b' },
+    { id: 'p4', from: 'ammeter:COM', to: 'wattmeter:I_star', color: '#2563eb' },
+    { id: 'p5', from: 'wattmeter:I', to: 'variac:N', color: '#2563eb' },
+    { id: 'p6', from: 'voltmeter:V', to: 'condensateur_8uf:C2', color: '#dc2626' },
+    { id: 'p7', from: 'voltmeter:COM', to: 'rheostat:E', color: '#2563eb' },
+    { id: 'p8', from: 'wattmeter:V_star', to: 'variac:N', color: '#9333ea' },
+    { id: 'p9', from: 'wattmeter:V', to: 'variac:Ph', color: '#9333ea' },
+  ];
+  const val = validateMontage({ montage: m, variant: 'RC', wires: altSeries, sourceVoltage: 50, powerOn: true });
+  assert.ok(val.isComplete, 'Reversed RC series with meters on neutral return side must be complete');
+  console.log('  [PASS] 4.1 Order-independent RC series (C->R, meters on N side, V aval) accepted');
+}
+
+// 4.2 FN-1: TP1 Triphasé Étoile with W1 & W2 on neutral side of star loads
+{
+  const m = MONTAGES_BY_ID.tp1_tri_etoile;
+  const neutralSideW = [
+    { id: 'n1', from: 'source_ac_triphase:L1', to: 'ammeter:A', color: '#dc2626' },
+    { id: 'n2', from: 'ammeter:COM', to: 'rheostat#1:E', color: '#dc2626' },
+    { id: 'n3', from: 'rheostat#1:S', to: 'wattmeter#1:I_star', color: '#dc2626' },
+    { id: 'n4', from: 'wattmeter#1:I', to: 'rheostat#3:S', color: '#2563eb' },
+    { id: 'n5', from: 'source_ac_triphase:L2', to: 'rheostat#2:E', color: '#f59e0b' },
+    { id: 'n6', from: 'rheostat#2:S', to: 'wattmeter#2:I_star', color: '#f59e0b' },
+    { id: 'n7', from: 'wattmeter#2:I', to: 'rheostat#3:S', color: '#2563eb' },
+    { id: 'n8', from: 'source_ac_triphase:L3', to: 'rheostat#3:E', color: '#16a34a' },
+    { id: 'n9', from: 'voltmeter:V', to: 'source_ac_triphase:L1', color: '#dc2626' },
+    { id: 'n10', from: 'voltmeter:COM', to: 'source_ac_triphase:L2', color: '#f59e0b' },
+    { id: 'n11', from: 'wattmeter#1:V_star', to: 'source_ac_triphase:L1', color: '#9333ea' },
+    { id: 'n12', from: 'wattmeter#1:V', to: 'source_ac_triphase:L3', color: '#16a34a' },
+    { id: 'n13', from: 'wattmeter#2:V_star', to: 'source_ac_triphase:L2', color: '#9333ea' },
+    { id: 'n14', from: 'wattmeter#2:V', to: 'source_ac_triphase:L3', color: '#16a34a' },
+  ];
+  const val = validateMontage({ montage: m, wires: neutralSideW, sourceVoltage: 20, powerOn: true, rheostatOhms: 33 });
+  assert.equal(val.status, 'valid', 'Star W1/W2 placed on neutral side of loads must be valid');
+  console.log('  [PASS] 4.2 FN-1: Star W1/W2 on neutral side of loads accepted');
+}
+
+// 4.3 FN-2: TP3 Vide swapping voltmeter#1 and voltmeter#2
+{
+  const m = MONTAGES_BY_ID.tp3_transfo_vide;
+  const swapV = (t) =>
+    t.startsWith('voltmeter#1:') ? t.replace('voltmeter#1:', 'voltmeter#2:')
+      : t.startsWith('voltmeter#2:') ? t.replace('voltmeter#2:', 'voltmeter#1:')
+      : t;
+  const swapped = m.getAutoWires().map((w) => ({ ...w, from: swapV(w.from), to: swapV(w.to) }));
+  const val = validateMontage({ montage: m, wires: swapped, sourceVoltage: 220, powerOn: true });
+  assert.equal(val.status, 'valid', 'Swapped V1<->V2 in tp3_transfo_vide must be valid');
+  const sim = solveMontageCircuit({ montage: m, wires: swapped, sourceVoltage: 220, powerOn: true, validation: val });
+  assert.ok(Math.abs(sim.U - 220) < 0.5 && Math.abs(sim.U2 - 24) < 0.3, `Expected U=220, U2=24, got ${sim.U}, ${sim.U2}`);
+  assert.notEqual(sim.meterStatuses['voltmeter#2'].status, 'overload', 'AUTO calibre must follow priVm role');
+  console.log('  [PASS] 4.3 FN-2: TP3 Vide swapped V1<->V2 accepted + AUTO calibres & U1/U2 parity verified');
+}
+
+// 4.4 FN-3: TP3 CC swapping ammeter#1 and ammeter#2
+{
+  const m = MONTAGES_BY_ID.tp3_transfo_cc;
+  const swapA = (t) =>
+    t.startsWith('ammeter#1:') ? t.replace('ammeter#1:', 'ammeter#2:')
+      : t.startsWith('ammeter#2:') ? t.replace('ammeter#2:', 'ammeter#1:')
+      : t;
+  const swapped = m.getAutoWires().map((w) => ({ ...w, from: swapA(w.from), to: swapA(w.to) }));
+  const val = validateMontage({ montage: m, wires: swapped, sourceVoltage: 8, powerOn: true });
+  assert.equal(val.status, 'valid', 'Swapped A1<->A2 in tp3_transfo_cc must be valid');
+  const sim = solveMontageCircuit({ montage: m, wires: swapped, sourceVoltage: 8, powerOn: true, validation: val });
+  assert.ok(sim.I < 1.5 && sim.I2 > 5.0, `Expected pri I~0.75A, sec I2~6.85A, got ${sim.I}, ${sim.I2}`);
+  assert.equal(sim.meterStatuses['ammeter#1'].jackMismatch, null, 'AUTO 10A calibre must follow secAm role');
+  console.log('  [PASS] 4.4 FN-3: TP3 CC swapped A1<->A2 accepted + AUTO calibres & I1cc/I2cc parity verified');
+}
+
+// 4.5 FP-1: Mono Series RC with V or W(V) across single dipole C rejected
+{
+  const m = MONTAGES_BY_ID.tp1_mono_serie;
+  const badV = m.getAutoWires('RC').map((w) => {
+    if (w.from === 'voltmeter:V') return { ...w, to: 'condensateur_8uf:C1' };
+    if (w.to === 'voltmeter:V') return { ...w, from: 'condensateur_8uf:C1' };
+    return w;
+  });
+  const val = validateMontage({ montage: m, variant: 'RC', wires: badV, sourceVoltage: 50, powerOn: true });
+  assert.equal(val.status, 'incomplete', 'Voltmeter across only C in RC series must NOT be valid');
+  console.log('  [PASS] 4.5 FP-1: Mono Series RC V across single load C rejected');
+}
+
+// 4.6 FP-2: Mono Parallel RC with A missing C branch rejected
+{
+  const m = MONTAGES_BY_ID.tp1_mono_parallele;
+  const wires = [
+    { id: 'b1', from: 'variac:Ph', to: 'condensateur_8uf:C1', color: '#dc2626' },
+    { id: 'b2', from: 'condensateur_8uf:C2', to: 'variac:N', color: '#2563eb' },
+    { id: 'b3', from: 'variac:Ph', to: 'ammeter:A', color: '#dc2626' },
+    { id: 'b4', from: 'ammeter:COM', to: 'wattmeter:I_star', color: '#dc2626' },
+    { id: 'b5', from: 'wattmeter:I', to: 'rheostat:E', color: '#dc2626' },
+    { id: 'b6', from: 'rheostat:S', to: 'variac:N', color: '#2563eb' },
+    { id: 'b7', from: 'voltmeter:V', to: 'variac:Ph', color: '#dc2626' },
+    { id: 'b8', from: 'voltmeter:COM', to: 'variac:N', color: '#2563eb' },
+    { id: 'b9', from: 'wattmeter:V_star', to: 'variac:Ph', color: '#9333ea' },
+    { id: 'b10', from: 'wattmeter:V', to: 'variac:N', color: '#2563eb' },
+  ];
+  const val = validateMontage({ montage: m, variant: 'RC', wires, sourceVoltage: 50, powerOn: true });
+  assert.equal(val.status, 'incomplete', 'Ammeter/Wattmeter omitting C branch in RC parallel must be rejected');
+  console.log('  [PASS] 4.6 FP-2: Mono Parallel RC A/W omitting C branch rejected via complex phasor check');
+}
+
+// 4.7 FP-3: Triphasé 2-Wattmeter missing common reference phase rejected
+{
+  const m = MONTAGES_BY_ID.tp1_tri_etoile;
+  const badRef = m.getAutoWires().map((w) =>
+    w.from === 'wattmeter#1:V' ? { ...w, to: 'source_ac_triphase:L2' } : w
+  );
+  const val = validateMontage({ montage: m, wires: badRef, sourceVoltage: 20, powerOn: true, rheostatOhms: 33 });
+  assert.equal(val.status, 'incomplete', '2-wattmeter without common reference phase must be rejected');
+  console.log('  [PASS] 4.7 FP-3: Triphasé 2-wattmeter missing common reference phase rejected');
+}
+
+// 4.8 FP-6: TP3 CC galvanic tie S1-P1 rejected
+{
+  const m = MONTAGES_BY_ID.tp3_transfo_cc;
+  const tied = [...m.getAutoWires(), { id: 'tie', from: 'transformateur_mono:S1', to: 'transformateur_mono:P1', color: '#dc2626' }];
+  const val = validateMontage({ montage: m, wires: tied, sourceVoltage: 8, powerOn: true });
+  assert.notEqual(val.status, 'valid', 'Galvanic tie P1-S1 in TP3 CC must not be valid');
+  assert.ok(val.warnings.some((w) => w.code === 'TX_PRI_SEC_TIED'));
+  console.log('  [PASS] 4.8 FP-6: TP3 CC galvanic tie P1-S1 rejected');
+}
+
+// 4.9 FP-7 & FP-8 & #18: ELT Transfo DC polarity reversal, untested winding wired, unsafe voltage
+{
+  const m = MONTAGES_BY_ID.elt_transfo_dc;
+  const revV = m.getAutoWires('R1').map((w) =>
+    w.from === 'voltmeter:V' ? { ...w, from: 'voltmeter:COM' }
+      : w.from === 'voltmeter:COM' ? { ...w, from: 'voltmeter:V' }
+      : w
+  );
+  const valRev = validateMontage({ montage: m, variant: 'R1', wires: revV, sourceVoltage: 1.5, powerOn: true });
+  assert.ok(valRev.warnings.some((w) => w.code === 'DC_POLARITY_REVERSED'), 'Reversed DC V polarity must warn');
+
+  const extraPri = [...m.getAutoWires('R2'), { id: 'xp1', from: 'transformateur_mono:P1', to: 'transformateur_mono:S1', color: '#dc2626' }];
+  const valExtra = validateMontage({ montage: m, variant: 'R2', wires: extraPri, sourceVoltage: 0.2, powerOn: true });
+  assert.equal(valExtra.status, 'incomplete', 'Untested P1 wired in R2 mode must not be valid');
+  assert.ok(valExtra.warnings.some((w) => w.code === 'DC_UNTESTED_WINDING_WIRED'));
+
+  const valUnsafe = validateMontage({ montage: m, variant: 'R2', wires: m.getAutoWires('R2'), sourceVoltage: 3, powerOn: true });
+  assert.equal(valUnsafe.status, 'danger', 'DC 3V on R2 (max 0.25V) must trigger danger');
+  assert.ok(valUnsafe.errors.some((e) => e.code === 'DC_UNSAFE_VOLTAGE'));
+  console.log('  [PASS] 4.9 ELT Transfo DC polarity, untested winding isolation & unsafe voltage verified');
+}
+
+// 4.10 Safety Traps: Voltmeter in series, Direct load short, Star neutral on L3, A across R+L, PE->Ph, Single-W reversed, Floating V*, A-10A jumper
+{
+  const mSimple = MONTAGES_BY_ID.tp1_mono_simple;
+  const vmSeries = [
+    { id: 'vs1', from: 'variac:Ph', to: 'voltmeter:V', color: '#dc2626' },
+    { id: 'vs2', from: 'voltmeter:COM', to: 'ammeter:A', color: '#dc2626' },
+    { id: 'vs3', from: 'ammeter:COM', to: 'rheostat:E', color: '#dc2626' },
+    { id: 'vs4', from: 'rheostat:S', to: 'variac:N', color: '#2563eb' },
+  ];
+  const valVs = validateMontage({ montage: mSimple, variant: 'R', wires: vmSeries, sourceVoltage: 50, powerOn: true });
+  assert.ok(valVs.warnings.some((w) => w.code === 'VOLTMETER_IN_SERIES'), 'Voltmeter in series must warn');
+  assert.equal(valVs.checklist.find((c) => c.id === 'vm_par')?.done, false, 'Series voltmeter must NOT mark vm_par OK');
+
+  // PE -> Ph earth fault
+  const peFault = [...mSimple.getAutoWires('R'), { id: 'pe1', from: 'rheostat:PE', to: 'variac:Ph', color: '#16a34a' }];
+  const valPe = validateMontage({ montage: mSimple, variant: 'R', wires: peFault, sourceVoltage: 50, powerOn: true });
+  assert.equal(valPe.status, 'danger');
+  assert.ok(valPe.errors.some((e) => e.code === 'EARTH_FAULT_PE'));
+
+  // Direct load short in RL series
+  const mSer = MONTAGES_BY_ID.tp1_mono_serie;
+  const loadShort = [...mSer.getAutoWires('RL'), { id: 'ls1', from: 'rheostat:E', to: 'rheostat:S', color: '#dc2626' }];
+  const valLs = validateMontage({ montage: mSer, variant: 'RL', wires: loadShort, sourceVoltage: 50, powerOn: true });
+  assert.equal(valLs.status, 'danger');
+  assert.ok(valLs.errors.some((e) => e.code.startsWith('LOAD_DIRECT_SHORT_')));
+
+  // Ammeter across multi-load group (R+L) in RLC series
+  const rlcNoA = mSer.getAutoWires('RLC').filter((w) => !w.from.startsWith('ammeter:') && !w.to.startsWith('ammeter:'));
+  const amAcrossRL = [
+    ...rlcNoA,
+    { id: 'fix1', from: 'variac:Ph', to: 'wattmeter:I_star', color: '#dc2626' },
+    { id: 'arl1', from: 'ammeter:A', to: 'rheostat:E', color: '#dc2626' },
+    { id: 'arl2', from: 'ammeter:COM', to: 'bobine_3600:L2', color: '#2563eb' },
+  ];
+  const valArl = validateMontage({ montage: mSer, variant: 'RLC', wires: amAcrossRL, sourceVoltage: 50, powerOn: true });
+  assert.equal(valArl.status, 'danger');
+  assert.ok(valArl.errors.some((e) => e.code.startsWith('AMMETER_PARALLEL_LOAD_')));
+
+  // Star neutral tied to L3
+  const mY = MONTAGES_BY_ID.tp1_tri_etoile;
+  const nOnL3 = [...mY.getAutoWires(), { id: 'nl3', from: 'rheostat#1:S', to: 'source_ac_triphase:L3', color: '#dc2626' }];
+  const valNl3 = validateMontage({ montage: mY, wires: nOnL3, sourceVoltage: 20, powerOn: true, rheostatOhms: 33 });
+  assert.equal(valNl3.status, 'danger');
+
+  // Single-wattmeter polarity reversal in 3-phase
+  const oneRev = mY.getAutoWires().map((w) => {
+    if (w.from === 'wattmeter#1:V_star' || w.to === 'wattmeter#1:V_star') {
+      return { ...w, from: w.from === 'wattmeter#1:V_star' ? 'wattmeter#1:V' : w.from, to: w.to === 'wattmeter#1:V_star' ? 'wattmeter#1:V' : w.to };
+    }
+    if (w.from === 'wattmeter#1:V' || w.to === 'wattmeter#1:V') {
+      return { ...w, from: w.from === 'wattmeter#1:V' ? 'wattmeter#1:V_star' : w.from, to: w.to === 'wattmeter#1:V' ? 'wattmeter#1:V_star' : w.to };
+    }
+    return w;
+  });
+  const valOneRev = validateMontage({ montage: mY, wires: oneRev, sourceVoltage: 20, powerOn: true, rheostatOhms: 33 });
+  assert.ok(valOneRev.warnings.some((w) => w.code === 'TRI_WATT_PARTIAL_REVERSED'), 'Single reversed W in 3-phase must warn');
+
+  // Missing W(V* -> I*) bridge warns WATTMETER_VCOIL_OPEN
+  const openVcoil = mSimple.getAutoWires('R').filter((w) => w.id !== 'w-wv-j');
+  const valOpenV = validateMontage({ montage: mSimple, variant: 'R', wires: openVcoil, sourceVoltage: 50, powerOn: true });
+  assert.ok(valOpenV.warnings.some((w) => w.code.startsWith('WATTMETER_VCOIL_OPEN_')));
+
+  // Jumpered A & 10A does not crash MNA solver
+  const dualJ = [...mSimple.getAutoWires('R'), { id: 'dj', from: 'ammeter:A', to: 'ammeter:10A', color: '#dc2626' }];
+  const simDj = solveMontageCircuit({ montage: mSimple, variant: 'R', wires: dualJ, sourceVoltage: 50, powerOn: true });
+  assert.ok(Number.isFinite(simDj.I), 'Jumpered A-10A must not produce singular MNA NaN');
+
+  console.log('  [PASS] 4.10 All safety traps (V-series, PE fault, load short, A across R+L, star N->L3, single-W rev, open V-coil, A-10A MNA) verified');
+}
+
+console.log('\nALL STEP 8 + MASTER v3 CHECKS PASSED!');
+

@@ -1,5 +1,10 @@
 import { UnionFind } from './unionFind.js';
-import { LAB_COMPONENT_PARAMS, runComplexPhasorSolve } from './circuitSolver.js';
+import {
+  LAB_COMPONENT_PARAMS,
+  phasorMatchesUpToSign,
+  resolveInstrumentRoles,
+  runComplexPhasorSolve,
+} from './circuitSolver.js';
 import { formatTerminalName, getCatalogSpec } from '../montages/instrumentCatalog.js';
 
 function samePair(a1, a2, b1, b2) {
@@ -153,30 +158,175 @@ export function validateMontage({
     }
   }
 
-  // Collect all passive load terminal pairs for low-Z parallel guards
+  // SAFETY CHECK 1B: PE / Earth-fault to live phase terminals (Ph, L1, L2, L3) & DC GND->PLUS
+  const liveSourceTerms = [];
+  const peTerms = [];
+  const allSourceTermRootsLowZ = new Set();
+  for (const instId of instruments) {
+    const base = instId.split('#')[0];
+    if (base === 'variac' || base === 'source_ac_monophase') {
+      liveSourceTerms.push(`${instId}:Ph`);
+      allSourceTermRootsLowZ.add(ufLowZ.find(`${instId}:Ph`));
+      allSourceTermRootsLowZ.add(ufLowZ.find(`${instId}:N`));
+    } else if (base === 'source_ac_triphase') {
+      liveSourceTerms.push(`${instId}:L1`, `${instId}:L2`, `${instId}:L3`);
+      peTerms.push(`${instId}:PE`);
+      for (const t of ['L1', 'L2', 'L3', 'N']) allSourceTermRootsLowZ.add(ufLowZ.find(`${instId}:${t}`));
+    } else if (base === 'alim_dc_variable') {
+      allSourceTermRootsLowZ.add(ufLowZ.find(`${instId}:PLUS`));
+      allSourceTermRootsLowZ.add(ufLowZ.find(`${instId}:MINUS`));
+      if (hasWire(`${instId}:GND`) && ufLowZ.connected(`${instId}:GND`, `${instId}:PLUS`)) {
+        warnings.push({
+          code: 'DC_GND_ON_PLUS',
+          title: 'Borne GND reliée au pôle + (DC) !',
+          message:
+            'La borne de terre (GND) de l’alimentation DC ne doit pas être reliée à la sortie positive (+).',
+        });
+      }
+    } else if (base === 'rheostat' || base === 'rheostat_blanc') {
+      peTerms.push(`${instId}:PE`);
+    }
+  }
+  const allLowZBridges = [
+    ...ammeters.flatMap((a) => [[`${a}:A`, `${a}:COM`], [`${a}:10A`, `${a}:COM`]]),
+    ...wattmeters.map((w) => [`${w}:I_star`, `${w}:I`]),
+  ];
+  for (const peTerm of peTerms) {
+    if (!hasWire(peTerm)) continue;
+    let faultLive = null;
+    for (const liveTerm of liveSourceTerms) {
+      if (ufLowZ.connected(peTerm, liveTerm)) {
+        faultLive = liveTerm;
+        break;
+      }
+    }
+    if (faultLive) {
+      isShortCircuit = true;
+      for (const wid of findFaultWireIds(peTerm, faultLive, wires, allLowZBridges)) culpritSet.add(wid);
+      errors.push({
+        code: 'EARTH_FAULT_PE',
+        severity: 'critical',
+        title: `Défaut à la terre (PE relié à ${formatTerminalName(faultLive)}) !`,
+        message:
+          'Une borne de protection terre (PE) est reliée à une phase sous tension. Retirez immédiatement ce câble pour éviter un déclenchement différentiel.',
+      });
+      break;
+    }
+  }
+
+  // Collect all passive load terminal pairs for low-Z parallel & direct-short guards
   const passiveLoadPairs = [];
   for (const instId of instruments) {
     const b = instId.split('#')[0];
     if (b === 'rheostat' || b === 'rheostat_blanc') {
-      passiveLoadPairs.push([`${instId}:E`, `${instId}:S`]);
+      passiveLoadPairs.push([`${instId}:E`, `${instId}:S`, instId]);
     } else if (b.startsWith('bobine_')) {
-      passiveLoadPairs.push([`${instId}:L1`, `${instId}:L2`]);
+      passiveLoadPairs.push([`${instId}:L1`, `${instId}:L2`, instId]);
     } else if (b === 'condensateur_8uf') {
-      passiveLoadPairs.push([`${instId}:C1`, `${instId}:C2`]);
+      passiveLoadPairs.push([`${instId}:C1`, `${instId}:C2`, instId]);
     } else if (b === 'transformateur_mono') {
-      passiveLoadPairs.push([`${instId}:P1`, `${instId}:P2`]);
+      passiveLoadPairs.push([`${instId}:P1`, `${instId}:P2`, `${instId}:P`]);
       if (montage.id !== 'tp3_transfo_cc') {
-        passiveLoadPairs.push([`${instId}:S1`, `${instId}:S2`]);
+        passiveLoadPairs.push([`${instId}:S1`, `${instId}:S2`, `${instId}:S`]);
       }
     } else if (b === 'circuit_magnetique') {
-      passiveLoadPairs.push([`${instId}:P1`, `${instId}:P2`]);
-      passiveLoadPairs.push([`${instId}:S1`, `${instId}:S2`]);
-      passiveLoadPairs.push([`${instId}:r_in`, `${instId}:r_out`]);
-      passiveLoadPairs.push([`${instId}:R_in`, `${instId}:R_out`]);
+      passiveLoadPairs.push([`${instId}:P1`, `${instId}:P2`, `${instId}:P`]);
+      passiveLoadPairs.push([`${instId}:S1`, `${instId}:S2`, `${instId}:S`]);
+      passiveLoadPairs.push([`${instId}:r_in`, `${instId}:r_out`, `${instId}:r`]);
+      passiveLoadPairs.push([`${instId}:R_in`, `${instId}:R_out`, `${instId}:R`]);
     }
   }
 
-  // SAFETY CHECK 2: Ammeter dual-jack or in parallel across source / passive load
+  // SAFETY CHECK 1C: Direct wire short across any passive load (e.g. R:E-R:S, C1-C2, or Star neutral tied to L1/L2/L3)
+  if (montage.category !== 'elt_tp4_hysteresis') {
+    for (const [p1, p2, loadId] of passiveLoadPairs) {
+      if (hasWire(p1) && hasWire(p2) && uf.connected(p1, p2)) {
+        isShortCircuit = true;
+        for (const wid of findFaultWireIds(p1, p2, wires)) culpritSet.add(wid);
+        errors.push({
+          code: `LOAD_DIRECT_SHORT_${loadId}`,
+          severity: 'critical',
+          title: `Charge court-circuitée (${formatTerminalName(p1)} – ${formatTerminalName(p2)}) !`,
+          message:
+            'Les deux bornes de cette charge sont reliées au même nœud électrique (court-circuit direct). Retirez le câble en défaut.',
+        });
+      }
+    }
+    if (montage.id === 'tp1_tri_etoile' || montage.category === 'elt_boucherot') {
+      const triLoads = instruments.filter((id) => id.split('#')[0] === 'rheostat');
+      const starRootCounts = new Map();
+      for (const id of triLoads) {
+        for (const term of ['E', 'S']) {
+          const full = `${id}:${term}`;
+          if (!hasWire(full)) continue;
+          const r = uf.find(full);
+          if (!starRootCounts.has(r)) starRootCounts.set(r, []);
+          starRootCounts.get(r).push(full);
+        }
+      }
+      for (const [, termsAtNode] of starRootCounts.entries()) {
+        if (termsAtNode.length >= 2) {
+          for (const ln of ['L1', 'L2', 'L3']) {
+            const phaseTerm = `source_ac_triphase:${ln}`;
+            if (ufLowZ.connected(termsAtNode[0], phaseTerm)) {
+              isShortCircuit = true;
+              for (const wid of findFaultWireIds(termsAtNode[0], phaseTerm, wires, allLowZBridges)) {
+                culpritSet.add(wid);
+              }
+              errors.push({
+                code: 'TRI_NEUTRAL_ON_PHASE',
+                severity: 'critical',
+                title: `Point neutre Étoile (Y) relié à la phase ${ln} !`,
+                message: `Le point neutre commun des charges ne doit jamais être relié à une phase (${ln}) : cela court-circuite une branche et surcharge les deux autres.`,
+              });
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Build passive-load adjacency graph over wire-only roots to detect meters shunting 1+ series loads (e.g. R+L)
+  const passiveAdj = new Map();
+  const addPassiveEdge = (r1, r2) => {
+    if (!passiveAdj.has(r1)) passiveAdj.set(r1, new Set());
+    if (!passiveAdj.has(r2)) passiveAdj.set(r2, new Set());
+    passiveAdj.get(r1).add(r2);
+    passiveAdj.get(r2).add(r1);
+  };
+  for (const [p1, p2] of passiveLoadPairs) {
+    if (hasWire(p1) && hasWire(p2)) {
+      const r1 = uf.find(p1);
+      const r2 = uf.find(p2);
+      if (r1 !== r2) addPassiveEdge(r1, r2);
+    }
+  }
+  const spansPassiveGroup = (rootA, rootB) => {
+    if (!rootA || !rootB || rootA === rootB) return false;
+    if (!passiveAdj.has(rootA) || !passiveAdj.has(rootB)) return false;
+    // Direct single-load parallel
+    if (passiveAdj.get(rootA).has(rootB)) return true;
+    // Multi-load series group (intermediate nodes must NOT be source terminals, avoiding 3-phase Delta loops)
+    const visited = new Set([rootA]);
+    const queue = [rootA];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      for (const nxt of passiveAdj.get(cur) || []) {
+        if (nxt === rootB) return true;
+        if (!visited.has(nxt)) {
+          visited.add(nxt);
+          // Only traverse through internal series junctions that are not connected to any source pole
+          if (!allSourceTermRootsLowZ.has(ufLowZ.find(nxt))) {
+            queue.push(nxt);
+          }
+        }
+      }
+    }
+    return false;
+  };
+
+  // SAFETY CHECK 2: Ammeter dual-jack or in parallel across source / passive load(s)
   for (const am of ammeters) {
     const hasA = hasWire(`${am}:A`);
     const has10A = hasWire(`${am}:10A`);
@@ -199,35 +349,32 @@ export function validateMontage({
     const tA = has10A ? `${am}:10A` : `${am}:A`;
     if (!hasWire(tA) || !hasWire(tC)) continue;
 
-    // Test if adding ONLY this ammeter shorts any source pair
+    // Test if adding this ammeter (with existing wattmeter I-coils) shorts any source pair
     const ufAm = new UnionFind(allTerms);
-    for (const w of wires) ufAm.union(w.from, w.to);
+    for (const w of wires) if (w.from && w.to) ufAm.union(w.from, w.to);
+    for (const wm of wattmeters) ufAm.union(`${wm}:I_star`, `${wm}:I`);
+    const ufNoThisAm = new UnionFind(allTerms);
+    for (const w of wires) if (w.from && w.to) ufNoThisAm.union(w.from, w.to);
+    for (const wm of wattmeters) ufNoThisAm.union(`${wm}:I_star`, `${wm}:I`);
     ufAm.union(tA, tC);
 
     let shortsSource = false;
     for (const [s1, s2] of sourcePairs) {
-      if (!uf.connected(s1, s2) && ufAm.connected(s1, s2)) {
+      if (!ufNoThisAm.connected(s1, s2) && ufAm.connected(s1, s2)) {
         shortsSource = true;
         break;
       }
     }
 
-    // Check if ammeter is wired directly across any passive load / winding
-    let acrossLoad = false;
-    for (const [p1, p2] of passiveLoadPairs) {
-      if (hasWire(p1) && hasWire(p2) && uf.find(p1) !== uf.find(p2)) {
-        if (samePair(uf.find(tA), uf.find(tC), uf.find(p1), uf.find(p2))) {
-          acrossLoad = true;
-          break;
-        }
-      }
-    }
+    // Check if ammeter is wired in parallel across 1+ passive loads / series group
+    const acrossLoad = spansPassiveGroup(uf.find(tA), uf.find(tC));
 
     if (shortsSource) {
       isShortCircuit = true;
       isAmmeterParallel = true;
+      const bridgesAm = [[tA, tC], ...wattmeters.map((w) => [`${w}:I_star`, `${w}:I`])];
       for (const [s1, s2] of sourcePairs) {
-        for (const wid of findFaultWireIds(s1, s2, wires, [[tA, tC]])) culpritSet.add(wid);
+        for (const wid of findFaultWireIds(s1, s2, wires, bridgesAm)) culpritSet.add(wid);
       }
       errors.push({
         code: `AMMETER_PARALLEL_SOURCE_${am}`,
@@ -251,40 +398,40 @@ export function validateMontage({
     }
   }
 
-  // SAFETY CHECK 2B: Wattmeter current coil (I*–I) in parallel across a passive load
+  // SAFETY CHECK 2B: Wattmeter current coil (I*–I) in parallel across 1+ passive loads
   for (const wm of wattmeters) {
     const tI1 = `${wm}:I_star`;
     const tI2 = `${wm}:I`;
     if (!hasWire(tI1) || !hasWire(tI2)) continue;
-    for (const [p1, p2] of passiveLoadPairs) {
-      if (hasWire(p1) && hasWire(p2) && uf.find(p1) !== uf.find(p2)) {
-        if (samePair(uf.find(tI1), uf.find(tI2), uf.find(p1), uf.find(p2))) {
-          for (const w of wires) {
-            if (w.from === tI1 || w.to === tI1 || w.from === tI2 || w.to === tI2) culpritSet.add(w.id);
-          }
-          errors.push({
-            code: `WATTMETER_ICOIL_PARALLEL_LOAD_${wm}`,
-            severity: 'critical',
-            title: `Bobine courant du Wattmètre (${wm}) en parallèle sur une charge !`,
-            message:
-              'La bobine courant (I*–I) du wattmètre a une impédance quasi nulle (0 Ω) et doit être câblée en SÉRIE, jamais en parallèle sur une charge.',
-          });
-          break;
-        }
+    const vStar = `${wm}:V_star`;
+    const uStar = `${wm}:U_star`;
+    if (spansPassiveGroup(uf.find(tI1), uf.find(tI2))) {
+      for (const w of wires) {
+        const touchesI = w.from === tI1 || w.to === tI1 || w.from === tI2 || w.to === tI2;
+        const isVStarJumper =
+          (w.from === tI1 && (w.to === vStar || w.to === uStar)) ||
+          (w.to === tI1 && (w.from === vStar || w.from === uStar));
+        if (touchesI && !isVStarJumper) culpritSet.add(w.id);
       }
+      errors.push({
+        code: `WATTMETER_ICOIL_PARALLEL_LOAD_${wm}`,
+        severity: 'critical',
+        title: `Bobine courant du Wattmètre (${wm}) en parallèle sur une charge !`,
+        message:
+          'La bobine courant (I*–I) du wattmètre a une impédance quasi nulle (0 Ω) et doit être câblée en SÉRIE, jamais en parallèle sur une charge.',
+      });
     }
   }
 
   // SAFETY CHECK 3: Low-Z short through Wattmeter current coils or series meters without load
-  if (!isShortCircuit) {
+  const hasLowZParallelError = errors.some(
+    (e) => e.code.startsWith('AMMETER_PARALLEL_') || e.code.startsWith('WATTMETER_ICOIL_PARALLEL_')
+  );
+  if (!isShortCircuit && !hasLowZParallelError) {
     for (const [s1, s2, label] of sourcePairs) {
       if (ufLowZ.connected(s1, s2)) {
         isShortCircuit = true;
-        const lowZBridges = [
-          ...ammeters.flatMap((a) => [[`${a}:A`, `${a}:COM`], [`${a}:10A`, `${a}:COM`]]),
-          ...wattmeters.map((w) => [`${w}:I_star`, `${w}:I`]),
-        ];
-        for (const wid of findFaultWireIds(s1, s2, wires, lowZBridges)) culpritSet.add(wid);
+        for (const wid of findFaultWireIds(s1, s2, wires, allLowZBridges)) culpritSet.add(wid);
         errors.push({
           code: `SHORT_LOWZ_${label}`,
           severity: 'critical',
@@ -306,26 +453,16 @@ export function validateMontage({
     let secLowZBridges = [];
     if (montage.id === 'tp3_transfo_vide') {
       secShorted = ufLowZ.connected(s1, s2);
-      secLowZBridges = [
-        ...ammeters.flatMap((a) => [[`${a}:A`, `${a}:COM`], [`${a}:10A`, `${a}:COM`]]),
-        ...wattmeters.map((w) => [`${w}:I_star`, `${w}:I`]),
-      ];
+      secLowZBridges = allLowZBridges;
     } else if (montage.id === 'tp3_transfo_cc') {
-      // In TP3 CC, S1-S2 must be closed through A2 (ammeter#2), NEVER by a direct wire, A1, or wattmeter I-coil
-      const ufNonA2 = new UnionFind();
-      for (const w of wires) ufNonA2.union(w.from, w.to);
-      for (const a of ammeters) {
-        if (a !== 'ammeter#2') {
-          ufNonA2.union(`${a}:A`, `${a}:COM`);
-          ufNonA2.union(`${a}:10A`, `${a}:COM`);
-          secLowZBridges.push([`${a}:A`, `${a}:COM`], [`${a}:10A`, `${a}:COM`]);
-        }
-      }
+      // In TP3 CC, S1-S2 may be closed through ANY single ammeter (A1 or A2), NEVER by a direct wire or wattmeter I-coil
+      const ufNoAm = new UnionFind(allTerms);
+      for (const w of wires) if (w.from && w.to) ufNoAm.union(w.from, w.to);
       for (const w of wattmeters) {
-        ufNonA2.union(`${w}:I_star`, `${w}:I`);
+        ufNoAm.union(`${w}:I_star`, `${w}:I`);
         secLowZBridges.push([`${w}:I_star`, `${w}:I`]);
       }
-      secShorted = ufNonA2.connected(s1, s2);
+      secShorted = ufNoAm.connected(s1, s2);
     } else {
       secShorted = uf.connected(s1, s2);
     }
@@ -337,11 +474,11 @@ export function validateMontage({
         severity: 'critical',
         title:
           montage.id === 'tp3_transfo_cc'
-            ? 'Secondaire court-circuité directement sans A2 !'
+            ? 'Secondaire court-circuité directement sans ampèremètre !'
             : 'Court-circuit interdit au secondaire en essai à vide !',
         message:
           montage.id === 'tp3_transfo_cc'
-            ? 'En essai en court-circuit, le secondaire (S1–S2) doit être fermé à travers l’ampèremètre A2 (calibre 10 A), pas par un fil direct.'
+            ? 'En essai en court-circuit, le secondaire (S1–S2) doit être fermé à travers un ampèremètre (borne 10 A), pas par un fil direct.'
             : 'En essai à vide, le secondaire (S1–S2) doit rester OUVERT (seul le voltmètre V2 est branché dessus, jamais un fil ou un ampèremètre).',
       });
     }
@@ -353,6 +490,19 @@ export function validateMontage({
         title: 'Tension Variac dangereuse (> 10 V) en court-circuit !',
         message:
           'En essai en court-circuit, ne dépassez jamais U1cc ≤ 10 V au démarrage (risque de surintensité destructrice au secondaire). Ramenez le Variac à ≤ 10 V.',
+      });
+    }
+  }
+
+  // SAFETY CHECK 4B: DC winding resistance unsafe voltage (elt_transfo_dc)
+  if (montage.category === 'elt_transfo_dc') {
+    const dcMaxSafe = montage.maxSafeVoltageByVariant?.[variant];
+    if (powerOn && dcMaxSafe != null && sourceVoltage > dcMaxSafe + 1e-6) {
+      errors.push({
+        code: 'DC_UNSAFE_VOLTAGE',
+        severity: 'critical',
+        title: `Tension DC dangereuse (> ${dcMaxSafe} V) sur l’enroulement ${variant === 'R2' ? 'secondaire' : 'primaire'} !`,
+        message: `La résistance DC de l’enroulement est très faible : limitez l’alimentation DC à ≤ ${dcMaxSafe} V pour éviter une surintensité destructrice.`,
       });
     }
   }
@@ -421,7 +571,9 @@ export function validateMontage({
         ? 0.05
         : 0.25
       : montage.targetVoltage || 50;
-  const hasWiringError = errors.some((e) => e.code !== 'TRANSFO_CC_UNSAFE_VOLTAGE');
+  const hasWiringError = errors.some(
+    (e) => e.code !== 'TRANSFO_CC_UNSAFE_VOLTAGE' && e.code !== 'DC_UNSAFE_VOLTAGE'
+  );
   const probe =
     !hasWiringError
       ? runComplexPhasorSolve({
@@ -430,48 +582,163 @@ export function validateMontage({
           sourceVoltage: probeU,
           rheostatOhms,
         })
-      : { ok: false, meterReadings: {}, loadMetrics: [] };
+      : { ok: false, meterReadings: {}, loadMetrics: [], sourceCurrentPhasors: {} };
+
+  const resolvedRoles = resolveInstrumentRoles({ montage, instruments, wires, solved: probe });
+
+  // Helper: detect voltmeter wired in series (blocks circuit current while reading ~probeU across 10 MOhm)
+  const isVoltmeterInSeries = (vmId) => {
+    if (!vmId || !probe.ok || isShortCircuit) return false;
+    if ((probe.sourceCurrent || 0) >= 1e-3) return false;
+    const tV = `${vmId}:V`;
+    const tC = `${vmId}:COM`;
+    if (!hasWire(tV) || !hasWire(tC)) return false;
+    const ufWithoutV = new UnionFind(allTerms);
+    for (const w of wires) if (w.from && w.to) ufWithoutV.union(w.from, w.to);
+    for (const am of ammeters) {
+      if (hasWire(`${am}:A`)) ufWithoutV.union(`${am}:A`, `${am}:COM`);
+      if (hasWire(`${am}:10A`)) ufWithoutV.union(`${am}:10A`, `${am}:COM`);
+    }
+    for (const wm of wattmeters) ufWithoutV.union(`${wm}:I_star`, `${wm}:I`);
+    for (const [p1, p2] of passiveLoadPairs) {
+      if (hasWire(p1) && hasWire(p2)) ufWithoutV.union(p1, p2);
+    }
+    const ufWithV = new UnionFind(allTerms);
+    for (const w of wires) if (w.from && w.to) ufWithV.union(w.from, w.to);
+    for (const am of ammeters) {
+      if (hasWire(`${am}:A`)) ufWithV.union(`${am}:A`, `${am}:COM`);
+      if (hasWire(`${am}:10A`)) ufWithV.union(`${am}:10A`, `${am}:COM`);
+    }
+    for (const wm of wattmeters) ufWithV.union(`${wm}:I_star`, `${wm}:I`);
+    for (const [p1, p2] of passiveLoadPairs) {
+      if (hasWire(p1) && hasWire(p2)) ufWithV.union(p1, p2);
+    }
+    ufWithV.union(tV, tC);
+    return sourcePairs.some(([s1, s2]) => !ufWithoutV.connected(s1, s2) && ufWithV.connected(s1, s2));
+  };
+
+  // Emit targeted warning when a wattmeter carries current but its voltage coil is left open/unwired
+  if (probe.ok) {
+    for (const wmId of wattmeters) {
+      const wmObj = probe.meterReadings[wmId];
+      if (wmObj && wmObj.I > 0.01 && !wmObj.vWired) {
+        warnings.push({
+          code: `WATTMETER_VCOIL_OPEN_${wmId}`,
+          title: `Bobine tension du Wattmètre (${wmId}) non branchée`,
+          message:
+            'La bobine courant mesure un courant, mais la bobine tension (V*–V) est ouverte. Reliez V* (pont vers I* ou phase) et V (neutre ou phase de référence).',
+        });
+      }
+    }
+  }
 
   let checklist = [];
   let isComplete = false;
 
   if (montage.category === 'tp1_mono') {
+    const srcId = instruments.find((id) => {
+      const b = id.split('#')[0];
+      return b === 'variac' || b === 'source_ac_monophase';
+    });
+    const srcPh = srcId ? `${srcId}:Ph` : 'variac:Ph';
+    const srcN = srcId ? `${srcId}:N` : 'variac:N';
+    const srcPhR = ufLowZ.find(srcPh);
+    const srcNR = ufLowZ.find(srcN);
+
     const loads = probe.loadMetrics || [];
     const expectedLoads = instruments.filter((id) => {
       const b = id.split('#')[0];
       return b === 'rheostat' || b === 'rheostat_blanc' || b.startsWith('bobine_') || b === 'condensateur_8uf';
     });
+    const getLoadTerms = (id) => {
+      const b = id.split('#')[0];
+      if (b === 'rheostat' || b === 'rheostat_blanc') return [`${id}:E`, `${id}:S`];
+      if (b.startsWith('bobine_')) return [`${id}:L1`, `${id}:L2`];
+      if (b === 'condensateur_8uf') return [`${id}:C1`, `${id}:C2`];
+      return null;
+    };
+
     const allLoadsPowered =
       probe.ok &&
       loads.length === expectedLoads.length &&
       loads.every((l) => l.I > 0.01 && l.V > 0.5);
 
-    // Distinguish series (all loads share the exact same current) vs parallel (all loads share the exact same voltage)
+    const srcI = probe.sourceCurrent || 0;
+    const srcPhasor = probe.sourceCurrentPhasors?.[`src:${srcId || 'variac'}`] || null;
+
+    // Distinguish series vs parallel strictly (handles |Z_R| ≈ |Z_L| edge case while allowing any component order)
     let topologyMatches = allLoadsPowered;
     if (allLoadsPowered && loads.length >= 2) {
       if (montage.id === 'tp1_mono_serie') {
-        const i0 = loads[0].I;
-        topologyMatches = loads.every((l) => Math.abs(l.I - i0) / Math.max(i0, 1e-4) < 0.05);
+        const allSameI = loads.every((l) => Math.abs(l.I - srcI) / Math.max(srcI, 1e-4) < 0.03);
+        const noneDirectlyAcrossSource = expectedLoads.every((id) => {
+          const pair = getLoadTerms(id);
+          return !pair || !samePair(ufLowZ.find(pair[0]), ufLowZ.find(pair[1]), srcPhR, srcNR);
+        });
+        topologyMatches = allSameI && noneDirectlyAcrossSource;
       } else if (montage.id === 'tp1_mono_parallele') {
-        const v0 = loads[0].V;
-        topologyMatches = loads.every((l) => Math.abs(l.V - v0) / Math.max(v0, 1e-4) < 0.05);
+        const allAtSourceV = loads.every((l) => Math.abs(l.V - probeU) / Math.max(probeU, 1) < 0.03);
+        const allAcrossSource = expectedLoads.every((id) => {
+          const pair = getLoadTerms(id);
+          return pair && samePair(ufLowZ.find(pair[0]), ufLowZ.find(pair[1]), srcPhR, srcNR);
+        });
+        topologyMatches = allAtSourceV && allAcrossSource;
       }
     }
 
-    const amReading = ammeters[0] ? probe.meterReadings[ammeters[0]]?.value || 0 : 0;
-    const vmReading = voltmeters[0] ? probe.meterReadings[voltmeters[0]]?.value || 0 : 0;
-    const wmObj = wattmeters[0] ? probe.meterReadings[wattmeters[0]] : null;
+    const amObj = ammeters[0] ? probe.meterReadings[ammeters[0]] : null;
+    const vmId = voltmeters[0];
+    const vmReading = vmId ? probe.meterReadings[vmId]?.value || 0 : 0;
+    const wmId = wattmeters[0];
+    const wmObj = wmId ? probe.meterReadings[wmId] : null;
 
-    const srcI = probe.sourceCurrent || 0;
+    // Complex phasor match (catches omitted capacitive branch in parallel while accepting any series order/polarity)
     const fullCurrentInA =
-      srcI > 0.01 && Math.abs(amReading - srcI) / Math.max(srcI, 0.01) < 0.08;
+      srcI > 0.01 &&
+      amObj &&
+      (srcPhasor
+        ? phasorMatchesUpToSign(amObj.phasor, srcPhasor, 0.02)
+        : Math.abs(amObj.value - srcI) / Math.max(srcI, 0.01) < 0.02);
     const fullCurrentInW =
-      srcI > 0.01 && wmObj && Math.abs(wmObj.I - srcI) / Math.max(srcI, 0.01) < 0.08;
+      srcI > 0.01 &&
+      wmObj &&
+      (srcPhasor
+        ? phasorMatchesUpToSign(wmObj.Iphasor, srcPhasor, 0.02)
+        : Math.abs(wmObj.I - srcI) / Math.max(srcI, 0.01) < 0.02);
 
-    const amOk = topologyMatches && fullCurrentInA;
-    const vmOk = probe.ok && Math.abs(vmReading - probeU) / probeU < 0.08;
-    const wmCurrentOk = topologyMatches && fullCurrentInW;
-    const wmVoltageOk = probe.ok && wmObj && Math.abs(wmObj.V - probeU) / probeU < 0.08;
+    const vmInSeries = isVoltmeterInSeries(vmId);
+    if (vmInSeries) {
+      warnings.push({
+        code: 'VOLTMETER_IN_SERIES',
+        title: 'Voltmètre branché en SÉRIE !',
+        message:
+          'Un voltmètre a une résistance interne très élevée (10 MΩ) : branché en série, il bloque le courant dans le circuit. Branchez-le en PARALLÈLE.',
+      });
+    }
+
+    // Both Amont (across Ph-N) and Aval (across total load) satisfy samePair on ufLowZ,
+    // while measuring only a single dipole in a multi-load series circuit is rejected.
+    const vmOnSourcePair =
+      vmId &&
+      hasWire(`${vmId}:V`) &&
+      hasWire(`${vmId}:COM`) &&
+      samePair(ufLowZ.find(`${vmId}:V`), ufLowZ.find(`${vmId}:COM`), srcPhR, srcNR);
+
+    const wmVPlus = wmId?.split('#')[0] === 'wattmeter_ganz' ? `${wmId}:U_star` : `${wmId}:V_star`;
+    const wmVMinus = wmId?.split('#')[0] === 'wattmeter_ganz' ? `${wmId}:U` : `${wmId}:V`;
+    const wmVOnSourcePair =
+      wmId &&
+      wmObj?.vWired &&
+      samePair(ufLowZ.find(wmVPlus), ufLowZ.find(wmVMinus), srcPhR, srcNR);
+
+    const amOk = Boolean(topologyMatches && fullCurrentInA);
+    const vmOk = Boolean(
+      probe.ok && !vmInSeries && vmOnSourcePair && Math.abs(vmReading - probeU) / probeU < 0.08
+    );
+    const wmCurrentOk = Boolean(topologyMatches && fullCurrentInW);
+    const wmVoltageOk = Boolean(
+      probe.ok && wmObj && wmVOnSourcePair && Math.abs(wmObj.V - probeU) / probeU < 0.08
+    );
     const wmOk = Boolean(wmCurrentOk && wmVoltageOk);
 
     // Check reversed wattmeter polarity (catches even pure C ESR ~ -0.008 W)
@@ -517,32 +784,65 @@ export function validateMontage({
     const expectedLineI =
       montage.id === 'tp1_tri_etoile' ? expectedI : expectedI * Math.sqrt(3);
     const amReading = ammeters[0] ? probe.meterReadings[ammeters[0]]?.value || 0 : 0;
-    const vmReading = voltmeters[0] ? probe.meterReadings[voltmeters[0]]?.value || 0 : 0;
-    const w1 = wattmeters[0] ? probe.meterReadings[wattmeters[0]] : null;
-    const w2 = wattmeters[1] ? probe.meterReadings[wattmeters[1]] : null;
+    const vmId = voltmeters[0];
+    const vmReading = vmId ? probe.meterReadings[vmId]?.value || 0 : 0;
+    const w1Id = wattmeters[0];
+    const w2Id = wattmeters[1];
+    const w1 = w1Id ? probe.meterReadings[w1Id] : null;
+    const w2 = w2Id ? probe.meterReadings[w2Id] : null;
+
+    const vmInSeries = isVoltmeterInSeries(vmId);
+    if (vmInSeries) {
+      warnings.push({
+        code: 'VOLTMETER_IN_SERIES',
+        title: 'Voltmètre branché en SÉRIE !',
+        message: 'Le voltmètre doit être branché en PARALLÈLE entre deux phases (L1–L2, L2–L3 ou L1–L3).',
+      });
+    }
 
     const amOk = loadsBalanced && Math.abs(amReading - expectedLineI) / expectedLineI < 0.1;
-    const vmOk = probe.ok && Math.abs(vmReading - probeU) / probeU < 0.08;
+    const vmOk = Boolean(probe.ok && !vmInSeries && Math.abs(vmReading - probeU) / probeU < 0.08);
 
     const expectedTotalP =
       montage.id === 'tp1_tri_etoile'
         ? (probeU * probeU) / safeR
         : (3 * probeU * probeU) / safeR;
     const sumW = (w1?.value || 0) + (w2?.value || 0);
-    // Ensure W1 and W2 are on TWO DISTINCT source phases (not stacked in series on L1!)
-    const findSourceLine = (wmId) => {
-      if (!wmId) return null;
-      for (const ln of ['L1', 'L2', 'L3']) {
-        if (ufLowZ.connected(`source_ac_triphase:${ln}`, `${wmId}:I_star`)) return ln;
-      }
-      return null;
-    };
-    const w1Line = findSourceLine(wattmeters[0]);
-    const w2Line = findSourceLine(wattmeters[1]);
+
+    // Resolve each wattmeter's phase (works on source side OR neutral side in Star!)
+    const w1Line = resolvedRoles.wmLines[w1Id] || null;
+    const w2Line = resolvedRoles.wmLines[w2Id] || null;
     const distinctPhases = Boolean(w1Line && w2Line && w1Line !== w2Line);
+    const refLine = resolvedRoles.triRefLine;
+
+    // Enforce true 2-wattmeter common reference phase: W1 V-coil on (w1Line, refLine) and W2 V-coil on (w2Line, refLine)
+    const getWmVTerms = (wmId) =>
+      wmId?.split('#')[0] === 'wattmeter_ganz' ? [`${wmId}:U_star`, `${wmId}:U`] : [`${wmId}:V_star`, `${wmId}:V`];
+    const [w1Vp, w1Vm] = getWmVTerms(w1Id);
+    const [w2Vp, w2Vm] = getWmVTerms(w2Id);
+    const commonRefOk = Boolean(
+      distinctPhases &&
+        refLine &&
+        w1?.vWired &&
+        w2?.vWired &&
+        samePair(
+          ufLowZ.find(w1Vp),
+          ufLowZ.find(w1Vm),
+          ufLowZ.find(`source_ac_triphase:${w1Line}`),
+          ufLowZ.find(`source_ac_triphase:${refLine}`)
+        ) &&
+        samePair(
+          ufLowZ.find(w2Vp),
+          ufLowZ.find(w2Vm),
+          ufLowZ.find(`source_ac_triphase:${w2Line}`),
+          ufLowZ.find(`source_ac_triphase:${refLine}`)
+        )
+    );
+
     const twoWattOk =
       loadsBalanced &&
       distinctPhases &&
+      commonRefOk &&
       w1 &&
       w2 &&
       w1.I > 0.01 &&
@@ -554,6 +854,23 @@ export function validateMontage({
         code: 'TRI_WATT_REVERSED',
         title: 'Polarité inversée sur les Wattmètres triphasés',
         message: 'La somme W1 + W2 est négative : vérifiez le sens des bornes I*/V* sur W1 et W2.',
+      });
+    } else if (
+      loadsBalanced &&
+      distinctPhases &&
+      commonRefOk &&
+      w1 &&
+      w2 &&
+      w1.I > 0.01 &&
+      w2.I > 0.01 &&
+      w1.value * w2.value < 0 &&
+      Math.abs(Math.abs(w1.value) + Math.abs(w2.value) - expectedTotalP) / expectedTotalP < 0.12
+    ) {
+      const revName = w1.value < 0 ? 'W1' : 'W2';
+      warnings.push({
+        code: 'TRI_WATT_PARTIAL_REVERSED',
+        title: `Polarité inversée sur ${revName} (W1 et W2 s’annulent)`,
+        message: `${revName} lit une puissance négative : inversez ses bornes I*/I ou V*/V pour obtenir P = W1 + W2 > 0.`,
       });
     }
 
@@ -626,31 +943,153 @@ export function validateMontage({
     ];
     isComplete = errors.length === 0 && loadsBalanced && amOk && vmOk && twoWattOk;
   } else if (montage.category === 'tp3_transfo') {
-    const v1 = voltmeters[0] ? probe.meterReadings[voltmeters[0]]?.value || 0 : 0;
-    const a1 = ammeters[0] ? probe.meterReadings[ammeters[0]]?.value || 0 : 0;
-    const w1 = wattmeters[0] ? probe.meterReadings[wattmeters[0]] : null;
+    const priVmId = resolvedRoles.priVm || voltmeters[0];
+    const secVmId = resolvedRoles.secVm || voltmeters[1];
+    const priAmId = resolvedRoles.priAm || ammeters[0];
+    const secAmId = resolvedRoles.secAm || ammeters[1];
+    const wId = wattmeters[0];
 
-    const priOk =
-      probe.ok &&
-      Math.abs(v1 - probeU) / Math.max(probeU, 1) < 0.08 &&
-      a1 > 0.01 &&
-      w1 &&
-      w1.I > 0.01 &&
-      Math.abs(w1.V - probeU) / Math.max(probeU, 1) < 0.08;
+    const v1 = priVmId ? probe.meterReadings[priVmId]?.value || 0 : 0;
+    const a1Obj = priAmId ? probe.meterReadings[priAmId] : null;
+    const a1 = a1Obj?.value || 0;
+    const w1 = wId ? probe.meterReadings[wId] : null;
 
+    const srcId = instruments.find((id) => {
+      const b = id.split('#')[0];
+      return b === 'variac' || b === 'source_ac_monophase';
+    });
+    const srcPh = srcId ? `${srcId}:Ph` : 'variac:Ph';
+    const srcN = srcId ? `${srcId}:N` : 'variac:N';
+    const srcPhasor = probe.sourceCurrentPhasors?.[`src:${srcId || 'variac'}`] || null;
+    const srcI = probe.sourceCurrent || 0;
+
+    // Reject galvanic tie between secondary (S1/S2) and primary/source (P1/P2/Ph/N)
+    const priSecTied =
+      txId &&
+      [`${txId}:S1`, `${txId}:S2`].some((st) =>
+        [`${txId}:P1`, `${txId}:P2`, srcPh, srcN].some((pt) => ufLowZ.connected(st, pt))
+      );
+    if (priSecTied) {
+      warnings.push({
+        code: 'TX_PRI_SEC_TIED',
+        title: 'Liaison galvanique primaire–secondaire détectée',
+        message:
+          'Le primaire (P1–P2) et le secondaire (S1–S2) du transformateur doivent rester isolés électriquement.',
+      });
+    }
+
+    const vmInSeries = isVoltmeterInSeries(priVmId);
+    if (vmInSeries) {
+      warnings.push({
+        code: 'VOLTMETER_IN_SERIES',
+        title: 'Voltmètre primaire branché en SÉRIE !',
+        message: 'Le voltmètre V1 doit être branché en PARALLÈLE sur le primaire / Variac, jamais en série.',
+      });
+    }
+
+    const txP = LAB_COMPONENT_PARAMS.transformer;
+    let priOk = false;
     let secOk = false;
+
     if (montage.id === 'tp3_transfo_vide') {
-      const v2 = voltmeters[1] ? probe.meterReadings[voltmeters[1]]?.value || 0 : 0;
-      const expectedV2 = probeU * (24 / 220);
-      secOk = probe.ok && Math.abs(v2 - expectedV2) / Math.max(expectedV2, 0.5) < 0.1;
+      const a1MatchesSrc =
+        srcI > 0.01 &&
+        a1Obj &&
+        (srcPhasor
+          ? phasorMatchesUpToSign(a1Obj.phasor, srcPhasor, 0.05)
+          : Math.abs(a1 - srcI) / Math.max(srcI, 0.01) < 0.05);
+      const w1MatchesSrc =
+        srcI > 0.01 &&
+        w1 &&
+        (srcPhasor
+          ? phasorMatchesUpToSign(w1.Iphasor, srcPhasor, 0.05)
+          : Math.abs(w1.I - srcI) / Math.max(srcI, 0.01) < 0.05);
+
+      priOk = Boolean(
+        probe.ok &&
+          !priSecTied &&
+          !vmInSeries &&
+          Math.abs(v1 - probeU) / Math.max(probeU, 1) < 0.08 &&
+          a1MatchesSrc &&
+          w1MatchesSrc &&
+          w1?.vWired &&
+          Math.abs(w1.V - probeU) / Math.max(probeU, 1) < 0.08
+      );
+
+      const v2 = secVmId ? probe.meterReadings[secVmId]?.value || 0 : 0;
+      const expectedV2 = probeU * txP.m;
+      const v2OnSec =
+        secVmId &&
+        txId &&
+        hasWire(`${secVmId}:V`) &&
+        hasWire(`${secVmId}:COM`) &&
+        samePair(
+          ufLowZ.find(`${secVmId}:V`),
+          ufLowZ.find(`${secVmId}:COM`),
+          ufLowZ.find(`${txId}:S1`),
+          ufLowZ.find(`${txId}:S2`)
+        );
+      secOk = Boolean(
+        probe.ok &&
+          !priSecTied &&
+          v2OnSec &&
+          Math.abs(v2 - expectedV2) / Math.max(expectedV2, 0.5) < 0.1
+      );
     } else if (montage.id === 'tp3_transfo_cc') {
-      const a2Obj = ammeters[1] ? probe.meterReadings[ammeters[1]] : null;
+      const zEqMag = Math.hypot(txP.Req, txP.Xeq);
+      const expectedI1cc = probeU / zEqMag;
+      const expectedI2cc = expectedI1cc / txP.m;
+
+      const a1MatchesPri =
+        srcI > 0.05 &&
+        a1Obj &&
+        (srcPhasor
+          ? phasorMatchesUpToSign(a1Obj.phasor, srcPhasor, 0.05)
+          : Math.abs(a1 - srcI) / Math.max(srcI, 0.01) < 0.05) &&
+        Math.abs(a1 - expectedI1cc) / Math.max(expectedI1cc, 0.05) < 0.12;
+      const w1MatchesPri =
+        srcI > 0.05 &&
+        w1 &&
+        (srcPhasor
+          ? phasorMatchesUpToSign(w1.Iphasor, srcPhasor, 0.05)
+          : Math.abs(w1.I - srcI) / Math.max(srcI, 0.01) < 0.05) &&
+        Math.abs(w1.I - expectedI1cc) / Math.max(expectedI1cc, 0.05) < 0.12;
+
+      priOk = Boolean(
+        probe.ok &&
+          !priSecTied &&
+          !vmInSeries &&
+          Math.abs(v1 - probeU) / Math.max(probeU, 1) < 0.08 &&
+          a1MatchesPri &&
+          w1MatchesPri &&
+          w1?.vWired &&
+          Math.abs(w1.V - probeU) / Math.max(probeU, 1) < 0.08
+      );
+
+      const a2Obj = secAmId ? probe.meterReadings[secAmId] : null;
       const a2 = a2Obj?.value || 0;
-      secOk = probe.ok && a2 > 0.5;
+      const secAmBridgesS = (() => {
+        if (!secAmId || !txId) return false;
+        const tIn = hasWire(`${secAmId}:10A`) ? `${secAmId}:10A` : hasWire(`${secAmId}:A`) ? `${secAmId}:A` : null;
+        const tC = `${secAmId}:COM`;
+        if (!tIn || !hasWire(tC)) return false;
+        const ufOnlySecAm = new UnionFind(allTerms);
+        for (const w of wires) if (w.from && w.to) ufOnlySecAm.union(w.from, w.to);
+        ufOnlySecAm.union(tIn, tC);
+        return !uf.connected(`${txId}:S1`, `${txId}:S2`) && ufOnlySecAm.connected(`${txId}:S1`, `${txId}:S2`);
+      })();
+
+      secOk = Boolean(
+        probe.ok &&
+          !priSecTied &&
+          secAmBridgesS &&
+          a2 > 0.5 &&
+          Math.abs(a2 - expectedI2cc) / Math.max(expectedI2cc, 0.5) < 0.12
+      );
       if (secOk && a2 > 3.0 && !a2Obj?.used10A) {
         warnings.push({
           code: 'AMMETER_USE_10A_JACK',
-          title: 'Utilisez la borne 10A sur A2 !',
+          title: `Utilisez la borne 10A sur l’ampèremètre secondaire (${secAmId}) !`,
           message: `Le courant secondaire en court-circuit (~${a2.toFixed(2)} A) dépasse 3 A : sur le MCP MS301, branchez le fil sur la borne 10A (au centre) et COM.`,
         });
       }
@@ -754,19 +1193,44 @@ export function validateMontage({
     const isSec = variant === 'R2';
     const t1 = isSec ? 'transformateur_mono:S1' : 'transformateur_mono:P1';
     const t2 = isSec ? 'transformateur_mono:S2' : 'transformateur_mono:P2';
+    const untested1 = isSec ? 'transformateur_mono:P1' : 'transformateur_mono:S1';
+    const untested2 = isSec ? 'transformateur_mono:P2' : 'transformateur_mono:S2';
     const expectedR = isSec
       ? LAB_COMPONENT_PARAMS.transformer.R2_dc
       : LAB_COMPONENT_PARAMS.transformer.R1_dc;
     const expectedI = probeU / expectedR;
 
-    const amReading = ammeters[0] ? probe.meterReadings[ammeters[0]]?.value || 0 : 0;
-    const vmReading = voltmeters[0] ? probe.meterReadings[voltmeters[0]]?.value || 0 : 0;
+    const amObj = ammeters[0] ? probe.meterReadings[ammeters[0]] : null;
+    const vmObj = voltmeters[0] ? probe.meterReadings[voltmeters[0]] : null;
+    const amReading = amObj?.value || 0;
+    const vmReading = vmObj?.value || 0;
+
+    const untestedWired = hasWire(untested1) || hasWire(untested2);
+    if (untestedWired) {
+      warnings.push({
+        code: 'DC_UNTESTED_WINDING_WIRED',
+        title: `Enroulement non testé (${isSec ? 'P1–P2' : 'S1–S2'}) branché !`,
+        message: `Pour mesurer ${isSec ? 'R2 (secondaire)' : 'R1 (primaire)'}, laissez l’autre enroulement (${isSec ? 'P1–P2' : 'S1–S2'}) complètement débranché.`,
+      });
+    }
+
+    const vmInSeries = isVoltmeterInSeries(voltmeters[0]);
+    if (vmInSeries) {
+      warnings.push({
+        code: 'VOLTMETER_IN_SERIES',
+        title: 'Voltmètre branché en SÉRIE !',
+        message:
+          'Un voltmètre (10 MΩ) branché en série bloque le courant continu. Branchez-le en PARALLÈLE aux bornes de l’enroulement.',
+      });
+    }
 
     const windingPowered =
       probe.ok &&
+      !untestedWired &&
       amReading > 0.01 &&
       Math.abs(amReading - expectedI) / Math.max(expectedI, 0.01) < 0.12;
-    const vmReadsVoltage = probe.ok && Math.abs(vmReading - probeU) / Math.max(probeU, 0.01) < 0.1;
+    const vmReadsVoltage =
+      probe.ok && !vmInSeries && Math.abs(vmReading - probeU) / Math.max(probeU, 0.01) < 0.1;
 
     // Check Montage Aval vs Montage Amont (V directly across tested winding vs across DC source)
     const vmAcrossWinding =
@@ -789,6 +1253,20 @@ export function validateMontage({
         title: 'Montage AMONT détecté (le TP demande le montage AVAL)',
         message:
           'Pour mesurer une faible résistance d’enroulement, branchez le Voltmètre directement aux bornes de la bobine (montage aval) et non avant l’ampèremètre.',
+      });
+    }
+
+    // Check reversed DC polarity on Ammeter or Voltmeter (needle deflects negatively in DC)
+    if (
+      windingPowered &&
+      vmReadsVoltage &&
+      ((amObj?.phasor?.re ?? 0) < -1e-4 || (vmObj?.phasor?.re ?? 0) < -1e-4)
+    ) {
+      warnings.push({
+        code: 'DC_POLARITY_REVERSED',
+        title: 'Polarité DC inversée sur A ou V',
+        message:
+          'En courant continu, reliez le pôle (+) de l’alimentation vers les bornes d’entrée (A/10A et V) et le pôle (-) vers COM.',
       });
     }
 

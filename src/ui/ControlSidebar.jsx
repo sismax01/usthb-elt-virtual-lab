@@ -499,7 +499,9 @@ export default function ControlSidebar({
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="font-mono text-slate-300">Q = √3·(W₁ − W₂)</span>
-                <span className="font-mono font-bold text-purple-300">{simulation.Q.toFixed(1)} var</span>
+                <span className="font-mono font-bold text-purple-300">
+                  {(Math.abs(simulation.Q) < 0.05 ? 0 : simulation.Q).toFixed(1)} var
+                </span>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="font-mono text-slate-300">S = √3·U·I</span>
@@ -528,7 +530,7 @@ export default function ControlSidebar({
                     <span className="font-mono text-slate-300">m = U₂₀ / U₁ₙ</span>
                     <span className="font-mono font-bold text-sky-300">
                       {u10 > 1
-                        ? ((simulation.meterReadings['voltmeter#2']?.value || 0) / u10).toFixed(4)
+                        ? ((simulation.U2 ?? simulation.meterReadings['voltmeter#2']?.value ?? 0) / u10).toFixed(4)
                         : '—'}
                     </span>
                   </div>
@@ -555,7 +557,7 @@ export default function ControlSidebar({
             (() => {
               const u1cc = simulation.U || 0;
               const i1cc = simulation.I || 0;
-              const i2cc = simulation.meterReadings['ammeter#2']?.value || 0;
+              const i2cc = simulation.I2 ?? simulation.meterReadings['ammeter#2']?.value ?? 0;
               const p1cc = simulation.P || 0;
               const z1 = i1cc > 0.01 ? u1cc / i1cc : null;
               const req = i1cc > 0.01 ? p1cc / (i1cc * i1cc) : null;
@@ -597,7 +599,7 @@ export default function ControlSidebar({
             <>
               <div className="flex items-center justify-between text-xs">
                 <span className="font-mono text-slate-300">Q = √3 · W</span>
-                <span className="font-mono font-bold text-purple-300">{simulation.Q.toFixed(2)} var</span>
+                <span className="font-mono font-bold text-purple-300">{(Math.abs(simulation.Q) < 0.005 ? 0 : simulation.Q).toFixed(2)} var</span>
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="font-mono text-slate-300">S = √3 · U · I</span>
@@ -696,7 +698,7 @@ export default function ControlSidebar({
               </div>
               <div className="flex items-center justify-between">
                 <FormulaQ />
-                <span className="font-mono text-xs font-semibold text-purple-300">{simulation.Q.toFixed(1)} var</span>
+                <span className="font-mono text-xs font-semibold text-purple-300">{(Math.abs(simulation.Q) < 0.05 ? 0 : simulation.Q).toFixed(1)} var</span>
               </div>
               {montage.id === 'tp1_mono_simple' && variant === 'R' && (
                 <div className="pt-1 border-t border-slate-800/80 text-center">
