@@ -97,7 +97,7 @@ export function BadgeSprite({
       position={position}
       scale={[height * entry.aspect, height, 1]}
       renderOrder={12}
-      raycast={interactive ? undefined : NO_RAYCAST}
+      raycast={interactive ? THREE.Sprite.prototype.raycast : NO_RAYCAST}
       onClick={onClick}
       onPointerOver={onPointerOver}
       onPointerOut={onPointerOut}

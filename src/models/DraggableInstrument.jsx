@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
+const NO_RAYCAST = () => null;
 const BENCH_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const RAYCASTER = new THREE.Raycaster();
 const NDC = new THREE.Vector2();
@@ -29,6 +30,20 @@ export default function DraggableInstrument({
   const isDraggingRef = useRef(false);
 
   const canDrag = interactionMode === 'move';
+
+  // Clean up hover, active drag, and cursor whenever leaving Move Mode
+  useEffect(() => {
+    if (!canDrag) {
+      setHovered(false);
+      if (isDraggingRef.current) {
+        isDraggingRef.current = false;
+        activePointerIdRef.current = null;
+        setDragging(false);
+        if (onDragStateChange) onDragStateChange(false);
+      }
+      document.body.style.cursor = 'auto';
+    }
+  }, [canDrag, onDragStateChange]);
 
   useEffect(() => {
     if (!dragging) return undefined;
@@ -124,12 +139,13 @@ export default function DraggableInstrument({
 
       {/* Tabletop selection outline when in Move Mode or actively dragging */}
       {(dragging || (canDrag && hovered)) && (
-        <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
           <planeGeometry args={[footprint.width + 0.04, footprint.depth + 0.04]} />
           <meshBasicMaterial
             color={dragging ? '#0ea5e9' : '#38bdf8'}
             transparent
             opacity={dragging ? 0.28 : 0.16}
+            depthWrite={false}
           />
         </mesh>
       )}

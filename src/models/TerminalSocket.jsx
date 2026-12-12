@@ -102,17 +102,18 @@ export default function TerminalSocket({
     <group position={position}>
       {/* Socket geometry (rotated to face panel normal) */}
       <group rotation={rotation}>
-        {/* Compact invisible click hitbox sphere (13.5mm desktop / 16.5mm touch — zero overlap on 28mm panels) */}
-        <mesh
-          position={[0, 0.008, 0]}
-          raycast={canWire ? undefined : NO_RAYCAST}
-          onClick={handleSelect}
-          onPointerOver={handleEnter}
-          onPointerOut={handleLeave}
-        >
-          <sphereGeometry args={[HITBOX_RADIUS, 10, 10]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-        </mesh>
+        {/* Compact invisible click hitbox sphere (mounted only in wire mode so raycast never breaks across mode switches) */}
+        {canWire && (
+          <mesh
+            position={[0, 0.008, 0]}
+            onClick={handleSelect}
+            onPointerOver={handleEnter}
+            onPointerOut={handleLeave}
+          >
+            <sphereGeometry args={[HITBOX_RADIUS, 10, 10]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
+        )}
 
         {/* Outer insulated 4mm banana collar */}
         <mesh raycast={NO_RAYCAST}>

@@ -348,7 +348,16 @@ export default function BananaCable({
     };
   }, []);
 
+  useEffect(() => {
+    if (interactionMode === 'move' && hovered) {
+      setHovered(false);
+      if (onHoverWire) onHoverWire((prev) => (prev === id ? null : prev));
+      document.body.style.cursor = 'auto';
+    }
+  }, [interactionMode, hovered, id, onHoverWire]);
+
   const handleContextMenu = (e) => {
+    if (interactionMode === 'move') return;
     e.stopPropagation();
     if (e.nativeEvent && typeof e.nativeEvent.preventDefault === 'function') {
       e.nativeEvent.preventDefault();
@@ -388,16 +397,18 @@ export default function BananaCable({
     <group>
       <mesh
         geometry={geometry}
+        raycast={interactionMode === 'move' ? NO_RAYCAST : THREE.Mesh.prototype.raycast}
         onClick={handleLeftClick}
         onContextMenu={handleContextMenu}
         onPointerOver={(e) => {
-          if (e?.pointerType === 'touch') return;
+          if (interactionMode === 'move' || e?.pointerType === 'touch') return;
           e.stopPropagation();
           setHovered(true);
           if (onHoverWire) onHoverWire(id);
           document.body.style.cursor = interactionMode === 'unplug' ? 'pointer' : 'context-menu';
         }}
         onPointerOut={(e) => {
+          if (interactionMode === 'move') return;
           e.stopPropagation();
           setHovered(false);
           if (onHoverWire) onHoverWire((prev) => (prev === id ? null : prev));

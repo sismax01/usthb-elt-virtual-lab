@@ -209,6 +209,10 @@ export default function LabScene({
   const [isDraggingInstrument, setIsDraggingInstrument] = useState(false);
   const [hoveredTerminal, setHoveredTerminal] = useState(null);
 
+  useEffect(() => {
+    if (interactionMode !== 'wire') setHoveredTerminal(null);
+  }, [interactionMode]);
+
   // Compute live 3D obstacle bounding boxes for all instruments so cables NEVER clip through models
   const obstacles = useMemo(() => {
     const heights = {

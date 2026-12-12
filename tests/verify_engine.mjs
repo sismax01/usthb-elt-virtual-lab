@@ -863,7 +863,13 @@ console.log('\n=== 7. ELT v4 Regression Suite (5 False Negatives, PDF Fidelity &
   assert.ok(html.includes('<title>USTHB • TP ELT Lab</title>'), 'Short ELT title must be set');
   assert.ok(html.includes('GTM-5FX8Q2SZ'), 'GTM container ID must be preserved');
 
-  console.log('  [PASS] 7.1-7.8 All ELT v4 regression checks (5 FNs, GANZ Delta, DC negative needle, title/GTM) verified!');
+  // 7.9 Ban R3F raycast={...undefined...} anti-pattern (permanently kills mesh/sprite raycast after mode toggle)
+  for (const rel of ['src/models/TerminalSocket.jsx', 'src/models/spriteBadge.jsx', 'src/models/BananaCable.jsx', 'src/models/DraggableInstrument.jsx']) {
+    const code = fs.readFileSync(path.join(projectRoot, rel), 'utf8');
+    assert.ok(!/raycast=\{[^}]*undefined[^}]*\}/.test(code), `Forbidden raycast={...undefined...} found in ${rel}`);
+  }
+
+  console.log('  [PASS] 7.1-7.9 All ELT v4/v5 regression checks (5 FNs, GANZ Delta, DC negative needle, title/GTM, raycast hygiene) verified!');
 }
 
 console.log('\nALL STEP 8 + MASTER v3 + ELT v4 CHECKS PASSED!');
