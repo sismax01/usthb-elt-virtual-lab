@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import TerminalSocket from './TerminalSocket.jsx';
 
 /**
- * 12 — Bobine PHYWE 06516.00 — 3000 spires (max. 0,2 A • 150 Ω • 0,5 H)
+ * 12 — Bobine PHYWE 06516.00 — 3000 spires (max. 0,6 A • 45 Ω • 0,35 H)
  * Dimensions réalistes en mètres : 0,126 m (L) × 0,094 m (H) × 0,092 m (P).
  * La base repose exactement à y = 0.
  */
@@ -13,7 +13,7 @@ export const BOBINE_3600_SPEC = {
   name: 'Bobine PHYWE 3000 spires (06516.00)',
   shortName: 'Bobine 3000 sp.',
   category: 'load',
-  specs: '3000 Wdg. • max. 0,2 A • 150 Ω • 0,5 H • PHYWE 06516.00',
+  specs: '3000 Wdg. • max. 0,6 A • 45 Ω • 0,35 H • PHYWE 06516.00',
   footprint: { width: 0.13, depth: 0.1 },
   defaultPosition: [0.04, 0, 0.24],
   terminals: [
@@ -75,13 +75,13 @@ function createPhywe3600FaceTexture() {
     ctx.stroke();
   });
 
-  // Bottom electrical ratings matching photo verbatim
+  // Bottom electrical ratings aligned with MNA solver parameters (r = 45 Ω, L = 0.35 H)
   ctx.fillStyle = '#141618';
   ctx.font = 'bold 44px sans-serif';
   ctx.fillText('3000 Wdg.', 256, 286);
 
   ctx.font = '600 26px sans-serif';
-  ctx.fillText('max. 0.2A   150 Ω   0.5 H', 256, 326);
+  ctx.fillText('max. 0.6A   45 Ω   0.35 H', 256, 326);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

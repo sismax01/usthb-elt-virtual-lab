@@ -410,15 +410,15 @@ export const MONTAGES_BY_ID = {
     maxVoltage: 120,
     voltagePresets: [0, 20, 40, 60],
     defaultRheostatOhms: 33,
-    meterRanges: { voltmeter: 30, ammeter: 3, 'wattmeter#1': { cI: 1, cU: 60 }, 'wattmeter#2': { cI: 1, cU: 60 } },
+    meterRanges: { voltmeter: 30, ammeter: 3, 'wattmeter_ganz#1': { cI: 2.5, cU: 150 }, 'wattmeter_ganz#2': { cI: 2.5, cU: 150 } },
     formulaSet: 'tri',
     getInstruments() {
       return [
         'source_ac_triphase',
         'voltmeter',
         'ammeter',
-        'wattmeter#1',
-        'wattmeter#2',
+        'wattmeter_ganz#1',
+        'wattmeter_ganz#2',
         'rheostat#1',
         'rheostat#2',
         'rheostat#3',
@@ -426,21 +426,21 @@ export const MONTAGES_BY_ID = {
     },
     getDefaultPositions() {
       return {
-        source_ac_triphase: [-0.58, 0, -0.16],
-        voltmeter: [-0.6, 0, 0.22],
-        ammeter: [-0.24, 0, -0.16],
-        'wattmeter#1': [-0.28, 0, 0.22],
-        'wattmeter#2': [-0.04, 0, 0.22],
+        source_ac_triphase: [-0.64, 0, -0.16],
+        voltmeter: [-0.66, 0, 0.22],
+        ammeter: [-0.32, 0, -0.16],
+        'wattmeter_ganz#1': [-0.34, 0, 0.22],
+        'wattmeter_ganz#2': [-0.07, 0, 0.22],
         'rheostat#1': [0.22, 0, 0.04],
-        'rheostat#2': [0.44, 0, 0.04],
-        'rheostat#3': [0.66, 0, 0.04],
+        'rheostat#2': [0.45, 0, 0.04],
+        'rheostat#3': [0.68, 0, 0.04],
       };
     },
     getMaterialList() {
       return [
         'Source AC Triphasée REO RFOLINE (L1, L2, L3)',
         'Voltmètre GANZ PDV + Ampèremètre MCP MS301 (Cal. 3 A~)',
-        '2× Wattmètres MCP MS304 (W1 sur L1, W2 sur L2)',
+        '2× Wattmètres GANZ HEWa 70173 (2,5 A / 150 V — W1 sur L1, W2 sur L2)',
         '3× Rhéostats R = 33 Ω couplés en Triangle (Δ)',
       ];
     },
@@ -450,7 +450,7 @@ export const MONTAGES_BY_ID = {
         'Ligne 1 : Source (L1) → A → W1(I*–I) → sommet R1(E)',
         'Ligne 2 : Source (L2) → W2(I*–I) → sommet R2(E)',
         'Ligne 3 : Source (L3) → sommet R3(E)',
-        'Tensions W1 & W2 : ponts V*→I*, et W1(V), W2(V) → Source (L3)',
+        'Tensions W1 & W2 : ponts U*→I*, et W1(U), W2(U) → Source (L3)',
         'Voltmètre : Voltmètre (V) → Source (L1) et Voltmètre (COM) → Source (L2)',
       ];
     },
@@ -460,15 +460,15 @@ export const MONTAGES_BY_ID = {
         { id: 'd-23', from: 'rheostat#2:S', to: 'rheostat#3:E', color: '#16a34a' },
         { id: 'd-31', from: 'rheostat#3:S', to: 'rheostat#1:E', color: '#16a34a' },
         { id: 'd-l1-a', from: 'source_ac_triphase:L1', to: 'ammeter:A', color: '#dc2626' },
-        { id: 'd-a-w1', from: 'ammeter:COM', to: 'wattmeter#1:I_star', color: '#dc2626' },
-        { id: 'd-w1-r1', from: 'wattmeter#1:I', to: 'rheostat#1:E', color: '#dc2626' },
-        { id: 'd-l2-w2', from: 'source_ac_triphase:L2', to: 'wattmeter#2:I_star', color: '#ea580c' },
-        { id: 'd-w2-r2', from: 'wattmeter#2:I', to: 'rheostat#2:E', color: '#ea580c' },
+        { id: 'd-a-w1', from: 'ammeter:COM', to: 'wattmeter_ganz#1:I_star', color: '#dc2626' },
+        { id: 'd-w1-r1', from: 'wattmeter_ganz#1:I', to: 'rheostat#1:E', color: '#dc2626' },
+        { id: 'd-l2-w2', from: 'source_ac_triphase:L2', to: 'wattmeter_ganz#2:I_star', color: '#ea580c' },
+        { id: 'd-w2-r2', from: 'wattmeter_ganz#2:I', to: 'rheostat#2:E', color: '#ea580c' },
         { id: 'd-l3-r3', from: 'source_ac_triphase:L3', to: 'rheostat#3:E', color: '#1e293b' },
-        { id: 'd-w1-vp', from: 'wattmeter#1:V_star', to: 'wattmeter#1:I_star', color: '#9333ea' },
-        { id: 'd-w2-vp', from: 'wattmeter#2:V_star', to: 'wattmeter#2:I_star', color: '#9333ea' },
-        { id: 'd-w1-v3', from: 'wattmeter#1:V', to: 'source_ac_triphase:L3', color: '#2563eb' },
-        { id: 'd-w2-v3', from: 'wattmeter#2:V', to: 'source_ac_triphase:L3', color: '#2563eb' },
+        { id: 'd-w1-vp', from: 'wattmeter_ganz#1:U_star', to: 'wattmeter_ganz#1:I_star', color: '#9333ea' },
+        { id: 'd-w2-vp', from: 'wattmeter_ganz#2:U_star', to: 'wattmeter_ganz#2:I_star', color: '#9333ea' },
+        { id: 'd-w1-v3', from: 'wattmeter_ganz#1:U', to: 'source_ac_triphase:L3', color: '#2563eb' },
+        { id: 'd-w2-v3', from: 'wattmeter_ganz#2:U', to: 'source_ac_triphase:L3', color: '#2563eb' },
         { id: 'd-vm-1', from: 'voltmeter:V', to: 'source_ac_triphase:L1', color: '#ea580c' },
         { id: 'd-vm-2', from: 'voltmeter:COM', to: 'source_ac_triphase:L2', color: '#1e293b' },
       ];
@@ -716,7 +716,7 @@ export const MONTAGES_BY_ID = {
     voltagePresets: [0, 0.05, 0.25, 0.5, 1],
     voltagePresetsByVariant: {
       R1: [0, 0.05, 0.25, 0.5, 1],
-      R2: [0, 0.02, 0.05, 0.1, 0.2],
+      R2: [0, 0.02, 0.03, 0.05, 0.1],
     },
     maxSafeVoltageByVariant: {
       R1: 2.0,
@@ -771,7 +771,7 @@ export const MONTAGES_BY_ID = {
     },
   },
 
-  // ==================== 10. [ELT ONLY] TP4 CIRCUIT MAGNETIQUE — HYSTERESIS B(H) ====================
+  // ==================== 10. [ELT ONLY] TP2 CIRCUIT MAGNETIQUE — HYSTERESIS B(H) ====================
   elt_tp4_hysteresis: {
     id: 'elt_tp4_hysteresis',
     tpId: 'elt_only',

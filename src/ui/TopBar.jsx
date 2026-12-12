@@ -62,7 +62,7 @@ export default function TopBar({
           >
             {montage.code}
           </span>
-          <span className="truncate max-w-[46px] min-[400px]:max-w-[78px] sm:max-w-[160px] md:max-w-[220px]">
+          <span className="hidden min-[380px]:inline truncate max-w-[64px] min-[420px]:max-w-[92px] sm:max-w-[160px] md:max-w-[220px]">
             {montage.shortTitle}
           </span>
           <ChevronDown className="w-3.5 h-3.5 text-slate-300 shrink-0" />
@@ -72,7 +72,7 @@ export default function TopBar({
           <select
             value={variant || montage.defaultVariant}
             onChange={(e) => onChangeVariant(e.target.value)}
-            className="px-1.5 sm:px-2.5 py-1.5 rounded-lg bg-slate-900 border border-amber-400/50 text-[11px] sm:text-xs font-semibold text-amber-300 focus:outline-none shrink-0 max-w-[54px] min-[400px]:max-w-[72px] sm:max-w-none truncate"
+            className="px-1 sm:px-2.5 py-1.5 rounded-lg bg-slate-900 border border-amber-400/50 text-[11px] sm:text-xs font-semibold text-amber-300 focus:outline-none shrink-0 max-w-[52px] min-[400px]:max-w-[76px] sm:max-w-none truncate"
             title="Choisir la variante de charge"
           >
             {montage.variants.map((v) => (

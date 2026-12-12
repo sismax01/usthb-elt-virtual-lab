@@ -158,18 +158,21 @@ export function validateMontage({
     }
   }
 
-  // SAFETY CHECK 1B: PE / Earth-fault to live phase terminals (Ph, L1, L2, L3) & DC GND->PLUS
+  // SAFETY CHECK 1B: PE / Earth-fault to live phase terminals (Ph, L1, L2, L3), Neutral (N), & DC GND->PLUS
   const liveSourceTerms = [];
+  const neutralSourceTerms = [];
   const peTerms = [];
   const allSourceTermRootsLowZ = new Set();
   for (const instId of instruments) {
     const base = instId.split('#')[0];
     if (base === 'variac' || base === 'source_ac_monophase') {
       liveSourceTerms.push(`${instId}:Ph`);
+      neutralSourceTerms.push(`${instId}:N`);
       allSourceTermRootsLowZ.add(ufLowZ.find(`${instId}:Ph`));
       allSourceTermRootsLowZ.add(ufLowZ.find(`${instId}:N`));
     } else if (base === 'source_ac_triphase') {
       liveSourceTerms.push(`${instId}:L1`, `${instId}:L2`, `${instId}:L3`);
+      neutralSourceTerms.push(`${instId}:N`);
       peTerms.push(`${instId}:PE`);
       for (const t of ['L1', 'L2', 'L3', 'N']) allSourceTermRootsLowZ.add(ufLowZ.find(`${instId}:${t}`));
     } else if (base === 'alim_dc_variable') {
@@ -191,6 +194,7 @@ export function validateMontage({
     ...ammeters.flatMap((a) => [[`${a}:A`, `${a}:COM`], [`${a}:10A`, `${a}:COM`]]),
     ...wattmeters.map((w) => [`${w}:I_star`, `${w}:I`]),
   ];
+  let peNeutralWarned = false;
   for (const peTerm of peTerms) {
     if (!hasWire(peTerm)) continue;
     let faultLive = null;
@@ -211,6 +215,18 @@ export function validateMontage({
           'Une borne de protection terre (PE) est reliée à une phase sous tension. Retirez immédiatement ce câble pour éviter un déclenchement différentiel.',
       });
       break;
+    }
+    if (!peNeutralWarned) {
+      const faultNeutral = neutralSourceTerms.find((nTerm) => ufLowZ.connected(peTerm, nTerm));
+      if (faultNeutral) {
+        peNeutralWarned = true;
+        warnings.push({
+          code: 'PE_ON_NEUTRAL',
+          title: `Borne de terre (PE) reliée au Neutre (${formatTerminalName(faultNeutral)}) !`,
+          message:
+            'La borne de protection terre (PE) ne doit pas être reliée au neutre du circuit de puissance. Retirez ce câble.',
+        });
+      }
     }
   }
 
@@ -423,6 +439,55 @@ export function validateMontage({
     }
   }
 
+  // SAFETY CHECK 2C: Parallel 0-Ohm current sensors (A // W_I, A1 // A2, W1_I // W2_I) causing singular MNA
+  {
+    const currentBranches = [];
+    for (const am of ammeters) {
+      const hasA = hasWire(`${am}:A`);
+      const has10A = hasWire(`${am}:10A`);
+      const tIn = has10A ? `${am}:10A` : hasA ? `${am}:A` : null;
+      const tC = `${am}:COM`;
+      if (tIn && hasWire(tC)) {
+        const r1 = uf.find(tIn);
+        const r2 = uf.find(tC);
+        if (r1 !== r2) currentBranches.push({ id: am, t1: tIn, t2: tC, r1, r2 });
+      }
+    }
+    for (const wm of wattmeters) {
+      const t1 = `${wm}:I_star`;
+      const t2 = `${wm}:I`;
+      if (hasWire(t1) && hasWire(t2)) {
+        const r1 = uf.find(t1);
+        const r2 = uf.find(t2);
+        if (r1 !== r2) currentBranches.push({ id: wm, t1, t2, r1, r2 });
+      }
+    }
+    const seenPairs = new Map();
+    for (const br of currentBranches) {
+      const key = br.r1 < br.r2 ? `${br.r1}|${br.r2}` : `${br.r2}|${br.r1}`;
+      if (seenPairs.has(key)) {
+        const first = seenPairs.get(key);
+        for (const w of wires) {
+          if (
+            w.from === br.t1 || w.to === br.t1 || w.from === br.t2 || w.to === br.t2 ||
+            w.from === first.t1 || w.to === first.t1 || w.from === first.t2 || w.to === first.t2
+          ) {
+            culpritSet.add(w.id);
+          }
+        }
+        errors.push({
+          code: 'PARALLEL_CURRENT_SENSORS',
+          severity: 'critical',
+          title: 'Capteurs de courant (0 Ω) branchés en parallèle !',
+          message:
+            'Deux bobines courant (ex. Ampèremètre // Wattmètre I*–I ou A1 // A2) partagent exactement les mêmes deux nœuds. Branchez-les en SÉRIE l’une après l’autre.',
+        });
+        break;
+      }
+      seenPairs.set(key, br);
+    }
+  }
+
   // SAFETY CHECK 3: Low-Z short through Wattmeter current coils or series meters without load
   const hasLowZParallelError = errors.some(
     (e) => e.code.startsWith('AMMETER_PARALLEL_') || e.code.startsWith('WATTMETER_ICOIL_PARALLEL_')
@@ -589,10 +654,14 @@ export function validateMontage({
   // Helper: detect voltmeter wired in series (blocks circuit current while reading ~probeU across 10 MOhm)
   const isVoltmeterInSeries = (vmId) => {
     if (!vmId || !probe.ok || isShortCircuit) return false;
-    if ((probe.sourceCurrent || 0) >= 1e-3) return false;
     const tV = `${vmId}:V`;
     const tC = `${vmId}:COM`;
     if (!hasWire(tV) || !hasWire(tC)) return false;
+    // A voltmeter connected directly across a source pair (even before loads are wired) is parallel, not series
+    const directlyAcrossSource = sourcePairs.some(([s1, s2]) =>
+      samePair(ufLowZ.find(tV), ufLowZ.find(tC), ufLowZ.find(s1), ufLowZ.find(s2))
+    );
+    if (directlyAcrossSource) return false;
     const ufWithoutV = new UnionFind(allTerms);
     for (const w of wires) if (w.from && w.to) ufWithoutV.union(w.from, w.to);
     for (const am of ammeters) {
@@ -1137,15 +1206,56 @@ export function validateMontage({
     const vmReading = voltmeters[0] ? probe.meterReadings[voltmeters[0]]?.value || 0 : 0;
     const wmObj = wattmeters[0] ? probe.meterReadings[wattmeters[0]] : null;
 
+    const vmInSeries = isVoltmeterInSeries(voltmeters[0]);
+    if (vmInSeries) {
+      warnings.push({
+        code: 'VOLTMETER_IN_SERIES',
+        title: 'Voltmètre branché en SÉRIE !',
+        message:
+          'Un voltmètre (10 MΩ) branché en série ouvre la ligne. Branchez-le en PARALLÈLE entre deux phases (ex. L1–L2).',
+      });
+    }
+
     const amOk = loadsBalanced && Math.abs(amReading - expectedI) / Math.max(expectedI, 0.01) < 0.1;
-    const vmOk = probe.ok && Math.abs(vmReading - probeU) / Math.max(probeU, 1) < 0.08;
+    const vmOk = probe.ok && !vmInSeries && Math.abs(vmReading - probeU) / Math.max(probeU, 1) < 0.08;
 
     // Boucherot check: Wattmeter I-coil carries line current I, V-coil measures line-to-line U,
-    // AND for pure R load the phase angle between I_k and U_mn is 90 deg -> |W| ≈ 0 (< 0.12 * U * I)!
+    // AND for pure R load the phase angle between I_k and U_mn is 90 deg -> |W| ≈ 0 (< 0.15 * U * I)!
     const wCurrentOk = wmObj && Math.abs(wmObj.I - expectedI) / Math.max(expectedI, 0.01) < 0.12;
     const wVoltageOk = wmObj && Math.abs(wmObj.V - probeU) / Math.max(probeU, 1) < 0.08;
     const wQuadratureOk = wmObj && Math.abs(wmObj.value) < 0.15 * probeU * expectedI;
     const boucherotOk = Boolean(loadsBalanced && wCurrentOk && wVoltageOk && wQuadratureOk);
+
+    // Check Boucherot cyclic phase sequence: if I-coil is on L_k, V* must be on L_{k+1} and V on L_{k+2}
+    if (boucherotOk && wattmeters[0]) {
+      const wmId = wattmeters[0];
+      const vPlusTerm = wmId.split('#')[0] === 'wattmeter_ganz' ? `${wmId}:U_star` : `${wmId}:V_star`;
+      const vMinusTerm = wmId.split('#')[0] === 'wattmeter_ganz' ? `${wmId}:U` : `${wmId}:V`;
+      let iLine = null;
+      for (const ln of ['L1', 'L2', 'L3']) {
+        if (
+          ufLowZ.connected(`${wmId}:I_star`, `source_ac_triphase:${ln}`) ||
+          ufLowZ.connected(`${wmId}:I`, `source_ac_triphase:${ln}`)
+        ) {
+          iLine = ln;
+          break;
+        }
+      }
+      if (iLine) {
+        const expectedVPlus = iLine === 'L1' ? 'L2' : iLine === 'L2' ? 'L3' : 'L1';
+        const expectedVMinus = iLine === 'L1' ? 'L3' : iLine === 'L2' ? 'L1' : 'L2';
+        const vSwapped =
+          ufLowZ.connected(vPlusTerm, `source_ac_triphase:${expectedVMinus}`) &&
+          ufLowZ.connected(vMinusTerm, `source_ac_triphase:${expectedVPlus}`);
+        if (vSwapped) {
+          warnings.push({
+            code: 'BOUCHEROT_POLARITY_REVERSED',
+            title: 'Polarité tension Boucherot inversée (ordre des phases)',
+            message: `Avec le courant sur ${iLine}, reliez la borne tension (*) à ${expectedVPlus} et l’autre borne tension à ${expectedVMinus} pour respecter le signe de Q = √3 · W.`,
+          });
+        }
+      }
+    }
 
     // Same USTHB Star (Y) neutral E/S convention check
     if (loadsBalanced) {
@@ -1253,6 +1363,16 @@ export function validateMontage({
         title: 'Montage AMONT détecté (le TP demande le montage AVAL)',
         message:
           'Pour mesurer une faible résistance d’enroulement, branchez le Voltmètre directement aux bornes de la bobine (montage aval) et non avant l’ampèremètre.',
+      });
+    }
+
+    // Check 10A jack requirement when live DC current exceeds 3.0 A on the standard A jack
+    const liveDcI = sourceVoltage > 0 ? sourceVoltage / expectedR : 0;
+    if (windingPowered && liveDcI > 3.0 && !amObj?.used10A) {
+      warnings.push({
+        code: 'AMMETER_USE_10A_JACK',
+        title: 'Utilisez la borne 10A sur l’Ampèremètre (I > 3 A) !',
+        message: `Le courant continu mesuré (~${liveDcI.toFixed(2)} A) dépasse 3 A : réduisez la tension DC (I ≈ 10 % In) ou branchez sur la borne 10A et COM.`,
       });
     }
 

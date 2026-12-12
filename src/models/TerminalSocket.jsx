@@ -5,13 +5,19 @@ import { BadgeSprite } from './spriteBadge.jsx';
 
 const NO_RAYCAST = () => null;
 const HITBOX_RADIUS =
-  typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 0.032 : 0.024;
+  typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 0.0165 : 0.0135;
 
 /**
  * Context providing the currently hovered checklist wiring step:
  * { from: 'inst:term', to: 'inst:term', color: '#ef4444' } | null
  */
 export const HighlightTerminalContext = createContext(null);
+
+/**
+ * Context providing the current bench interaction mode ('wire' | 'move' | 'unplug')
+ * so sockets never capture clicks or hover states while moving instruments or unplugging cables.
+ */
+export const InteractionModeContext = createContext('wire');
 
 /**
  * Interactive 4mm Laboratory Banana Terminal Socket.
@@ -37,12 +43,22 @@ export default function TerminalSocket({
   const pulseRingRef = useRef();
   const phaseRef = useRef(0);
   const { invalidate } = useThree();
+  const interactionMode = useContext(InteractionModeContext);
+  const canWire = interactionMode === 'wire';
 
   useEffect(() => () => { document.body.style.cursor = 'auto'; }, []);
 
+  useEffect(() => {
+    if (!canWire && hovered) {
+      setHovered(false);
+      if (onHoverTerminal) onHoverTerminal((prev) => (prev === `${instrumentId}:${terminalId}` ? null : prev));
+      document.body.style.cursor = 'auto';
+    }
+  }, [canWire, hovered, instrumentId, terminalId, onHoverTerminal]);
+
   const fullId = `${instrumentId}:${terminalId}`;
-  const isSelected = selectedTerminal === fullId;
-  const isTargetCandidate = Boolean(selectedTerminal && selectedTerminal !== fullId);
+  const isSelected = canWire && selectedTerminal === fullId;
+  const isTargetCandidate = Boolean(canWire && selectedTerminal && selectedTerminal !== fullId);
 
   const guide = useContext(HighlightTerminalContext);
   const isGuideHighlighted = Boolean(guide && (guide.from === fullId || guide.to === fullId));
@@ -52,17 +68,19 @@ export default function TerminalSocket({
     if (!isGuideHighlighted || !pulseRingRef.current) return;
     const delta = Math.min(rawDelta, 0.05);
     phaseRef.current += delta * 6.5;
-    const s = 1.0 + 0.34 * (0.5 + 0.5 * Math.sin(phaseRef.current));
+    const s = 1.0 + 0.18 * (0.5 + 0.5 * Math.sin(phaseRef.current));
     pulseRingRef.current.scale.set(s, s, 1);
     invalidate();
   });
 
   const handleSelect = (e) => {
+    if (!canWire) return;
     if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
     if (onSelectTerminal) onSelectTerminal(fullId);
   };
 
   const handleEnter = (e) => {
+    if (!canWire) return;
     if (e?.pointerType === 'touch') return;
     if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
     setHovered(true);
@@ -71,21 +89,23 @@ export default function TerminalSocket({
   };
 
   const handleLeave = (e) => {
+    if (!canWire) return;
     if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
     setHovered(false);
     if (onHoverTerminal) onHoverTerminal((prev) => (prev === fullId ? null : prev));
     document.body.style.cursor = 'auto';
   };
 
-  const showActiveHtml = hovered || isSelected || isGuideHighlighted;
+  const showActiveHtml = (canWire && hovered) || isSelected || isGuideHighlighted;
 
   return (
     <group position={position}>
       {/* Socket geometry (rotated to face panel normal) */}
       <group rotation={rotation}>
-        {/* Enlarged invisible click hitbox sphere (radius 0.024m) */}
+        {/* Compact invisible click hitbox sphere (13.5mm desktop / 16.5mm touch — zero overlap on 28mm panels) */}
         <mesh
           position={[0, 0.008, 0]}
+          raycast={canWire ? undefined : NO_RAYCAST}
           onClick={handleSelect}
           onPointerOver={handleEnter}
           onPointerOut={handleLeave}
@@ -103,7 +123,7 @@ export default function TerminalSocket({
                 ? '#facc15'
                 : isGuideHighlighted
                 ? guideColor
-                : hovered && isTargetCandidate
+                : canWire && hovered && isTargetCandidate
                 ? '#22c55e'
                 : socketColor
             }
@@ -112,13 +132,13 @@ export default function TerminalSocket({
                 ? '#eab308'
                 : isGuideHighlighted
                 ? guideColor
-                : hovered
+                : canWire && hovered
                 ? isTargetCandidate
                   ? '#22c55e'
                   : socketColor
                 : '#000000'
             }
-            emissiveIntensity={isGuideHighlighted ? 1.25 : isSelected ? 0.9 : hovered ? 0.7 : 0}
+            emissiveIntensity={isGuideHighlighted ? 1.25 : isSelected ? 0.9 : canWire && hovered ? 0.7 : 0}
           />
         </mesh>
 
@@ -128,29 +148,30 @@ export default function TerminalSocket({
           <meshStandardMaterial color="#d4af37" metalness={0.85} roughness={0.25} />
         </mesh>
 
-        {/* Active selection / magnetic target ring */}
-        {(isSelected || hovered) && (
-          <mesh position={[0, 0.011, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
-            <ringGeometry args={[0.0125, 0.0195, 20]} />
+        {/* Active selection / magnetic target ring (29mm OD, seated at y=0.0085, depthWrite=false) */}
+        {(isSelected || (canWire && hovered)) && (
+          <mesh position={[0, 0.0085, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={NO_RAYCAST}>
+            <ringGeometry args={[0.011, 0.0145, 20]} />
             <meshBasicMaterial
               color={isSelected ? '#facc15' : isTargetCandidate ? '#4ade80' : '#38bdf8'}
               transparent
               opacity={0.95}
+              depthWrite={false}
               side={2}
             />
           </mesh>
         )}
 
-        {/* Animated pulsing guidance halo when hovered in checklist */}
+        {/* Animated pulsing guidance halo when hovered in checklist (max <= 36.6mm OD, seated at y=0.009) */}
         {isGuideHighlighted && (
           <mesh
             ref={pulseRingRef}
-            position={[0, 0.0125, 0]}
+            position={[0, 0.009, 0]}
             rotation={[-Math.PI / 2, 0, 0]}
             raycast={NO_RAYCAST}
           >
-            <ringGeometry args={[0.015, 0.025, 22]} />
-            <meshBasicMaterial color={guideColor} transparent opacity={0.95} side={2} />
+            <ringGeometry args={[0.0115, 0.0155, 22]} />
+            <meshBasicMaterial color={guideColor} transparent opacity={0.95} depthWrite={false} side={2} />
           </mesh>
         )}
       </group>
@@ -166,7 +187,7 @@ export default function TerminalSocket({
 
       {/* Rich <Html> pill ONLY for the 1 hovered / selected / guided socket */}
       {showActiveHtml && (
-        <Html position={labelOffset} center zIndexRange={[10, 0]}>
+        <Html position={labelOffset} center zIndexRange={[8, 0]}>
           <button
             type="button"
             onClick={handleSelect}

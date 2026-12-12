@@ -25,6 +25,7 @@ import CircuitMagnetiqueTP2 from './CircuitMagnetiqueTP2.jsx';
  */
 export default function InstrumentRenderer({
   instanceId,
+  interactionMode = 'wire',
   selectedTerminal,
   onSelectTerminal,
   onHoverTerminal,
@@ -43,6 +44,9 @@ export default function InstrumentRenderer({
   const activeCalibre = simulation?.meterStatuses?.[instanceId]?.calibre;
   const liveCurrent = simulation?.I ?? 0;
   const breakerTripped = Boolean(simulation?.breakerTripped);
+  const isMoveMode = interactionMode === 'move';
+  const safeTogglePower = isMoveMode ? undefined : onToggleVariacPower;
+  const safeZoomInstrument = isMoveMode ? undefined : onZoomInstrument;
 
   const commonProps = {
     instrumentId: instanceId,
@@ -61,7 +65,7 @@ export default function InstrumentRenderer({
           maxVoltage={maxVoltage}
           current={liveCurrent}
           powerOn={variacPowerOn}
-          onTogglePower={onToggleVariacPower}
+          onTogglePower={safeTogglePower}
         />
       );
     case 'source_ac_monophase':
@@ -70,7 +74,7 @@ export default function InstrumentRenderer({
           {...commonProps}
           voltage={variacVoltage}
           powerOn={variacPowerOn}
-          onTogglePower={onToggleVariacPower}
+          onTogglePower={safeTogglePower}
         />
       );
     case 'variac':
@@ -79,7 +83,7 @@ export default function InstrumentRenderer({
           {...commonProps}
           voltage={variacVoltage}
           powerOn={variacPowerOn}
-          onTogglePower={onToggleVariacPower}
+          onTogglePower={safeTogglePower}
         />
       );
     case 'alim_dc_variable':
@@ -91,17 +95,17 @@ export default function InstrumentRenderer({
           current={liveCurrent}
           powerOn={variacPowerOn}
           overloaded={breakerTripped}
-          onTogglePower={onToggleVariacPower}
+          onTogglePower={safeTogglePower}
         />
       );
     case 'ammeter':
-      return <AmmeterMCP301 {...commonProps} needleValue={needleVal} calibre={activeCalibre} onZoomInstrument={onZoomInstrument} />;
+      return <AmmeterMCP301 {...commonProps} needleValue={needleVal} calibre={activeCalibre} onZoomInstrument={safeZoomInstrument} />;
     case 'voltmeter':
-      return <VoltmeterGanzPDV {...commonProps} needleValue={needleVal} calibre={activeCalibre} onZoomInstrument={onZoomInstrument} />;
+      return <VoltmeterGanzPDV {...commonProps} needleValue={needleVal} calibre={activeCalibre} onZoomInstrument={safeZoomInstrument} />;
     case 'wattmeter_ganz':
-      return <WattmeterGanzHEWa {...commonProps} needleValue={needleVal} calibre={activeCalibre} onZoomInstrument={onZoomInstrument} />;
+      return <WattmeterGanzHEWa {...commonProps} needleValue={needleVal} calibre={activeCalibre} onZoomInstrument={safeZoomInstrument} />;
     case 'wattmeter':
-      return <WattmeterMCP304 {...commonProps} needleValue={needleVal} calibre={activeCalibre} onZoomInstrument={onZoomInstrument} />;
+      return <WattmeterMCP304 {...commonProps} needleValue={needleVal} calibre={activeCalibre} onZoomInstrument={safeZoomInstrument} />;
     case 'rheostat':
       return (
         <Rheostat100Ohm

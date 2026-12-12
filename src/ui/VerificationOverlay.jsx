@@ -40,6 +40,7 @@ export default function VerificationOverlay({
   onLocateWire,
   onShowStep,
   practiceMode = false,
+  hasSelectedTerminal = false,
   onTurnPowerOn,
   onDismiss,
 }) {
@@ -87,7 +88,7 @@ export default function VerificationOverlay({
       )}
 
       {/* Top-center floating feedback card */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 w-[94%] max-w-lg max-h-[calc(100%-76px)] overflow-y-auto pointer-events-auto">
+      <div className={`absolute top-3 left-1/2 -translate-x-1/2 w-[94%] max-w-lg ${hasSelectedTerminal ? "max-h-[calc(100%-120px)]" : "max-h-[calc(100%-92px)]"} overflow-y-auto pointer-events-auto`}>
         {status === 'valid' && (
           <div className="rounded-2xl bg-emerald-950/95 border-2 border-emerald-400 p-3.5 shadow-2xl text-emerald-50">
             <div className="flex items-start justify-between gap-3">
@@ -183,7 +184,7 @@ export default function VerificationOverlay({
               </button>
             </div>
 
-            {culpritWires.length > 0 && (
+            {!practiceMode && culpritWires.length > 0 && (
               <div className="rounded-xl bg-red-900/60 border border-red-500/50 p-2 space-y-1.5">
                 <div className="text-[11px] font-bold text-red-200">
                   Câble(s) en cause (en rouge sur la paillasse) — clique pour retirer :

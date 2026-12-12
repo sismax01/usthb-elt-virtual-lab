@@ -7,7 +7,7 @@ import LabBenchEnvironment from './LabBenchEnvironment.jsx';
 import DraggableInstrument from './DraggableInstrument.jsx';
 import InstrumentRenderer from './InstrumentRenderer.jsx';
 import BananaCable, { GuideArc, PreviewCable } from './BananaCable.jsx';
-import { HighlightTerminalContext } from './TerminalSocket.jsx';
+import { HighlightTerminalContext, InteractionModeContext } from './TerminalSocket.jsx';
 
 import {
   formatTerminalName,
@@ -332,6 +332,7 @@ export default function LabScene({
 
       <LabBenchEnvironment breakerTripped={Boolean(simulation?.breakerTripped)} />
 
+      <InteractionModeContext.Provider value={interactionMode}>
       <HighlightTerminalContext.Provider value={hoveredStep}>
       {activeInstrumentIds.map((instanceId) => {
         const spec = getCatalogSpec(instanceId);
@@ -349,6 +350,7 @@ export default function LabScene({
           >
             <InstrumentRenderer
               instanceId={instanceId}
+              interactionMode={interactionMode}
               selectedTerminal={selectedTerminal}
               onSelectTerminal={onSelectTerminal}
               onHoverTerminal={setHoveredTerminal}
@@ -366,6 +368,7 @@ export default function LabScene({
         );
       })}
       </HighlightTerminalContext.Provider>
+      </InteractionModeContext.Provider>
 
       {/* Plugged Orthogonal 4mm Banana Cables with active trace & culprit fault highlight */}
       {wires.map((wire, idx) => {

@@ -51,17 +51,12 @@ export function FormulaQ() {
     <math display="inline" className="text-[13px] text-slate-100">
       <mi>Q</mi>
       <mo>=</mo>
-      <msqrt>
-        <msup>
-          <mi>S</mi>
-          <mn>2</mn>
-        </msup>
-        <mo>−</mo>
-        <msup>
-          <mi>P</mi>
-          <mn>2</mn>
-        </msup>
-      </msqrt>
+      <mi>U</mi>
+      <mo>⋅</mo>
+      <mi>I</mi>
+      <mo>⋅</mo>
+      <mi>sin</mi>
+      <mi>φ</mi>
     </math>
   );
 }

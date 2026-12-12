@@ -103,6 +103,8 @@ export default function App() {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         setSelectedTerminal(null);
+        setHoveredWireId(null);
+        setPanTargetPoint(null);
         setVerificationResult(null);
         setFocusedMeterId(null);
         setHoveredStep(null);
@@ -112,10 +114,10 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Auto-dismiss verification banner whenever the user edits wires or switches montage/tab
+  // Auto-dismiss verification banner whenever the user edits wires, controls, or exam mode
   useEffect(() => {
     setVerificationResult(null);
-  }, [trainerWires, montageId, variant, activeTab, sourceVoltage]);
+  }, [trainerWires, montageId, variant, activeTab, sourceVoltage, powerOn, rheostatOhms, practiceMode]);
 
   const loadMontage = useCallback((nextId, nextVar = null) => {
     const nextM = MONTAGES_BY_ID[nextId] || MONTAGES_BY_ID.tp1_mono_simple;
@@ -162,6 +164,8 @@ export default function App() {
     setShowEntrySelector(false);
     setHasPickedOnce(true);
     setSelectedTerminal(null);
+    setHoveredWireId(null);
+    setPanTargetPoint(null);
     setVerificationResult(null);
     setFocusedMeterId(null);
   }, []);
@@ -174,6 +178,7 @@ export default function App() {
 
   const handleChangeInteractionMode = useCallback((mode) => {
     setInteractionMode(mode);
+    setHoveredWireId(null);
     if (mode !== 'wire') setSelectedTerminal(null);
   }, []);
 
@@ -194,6 +199,8 @@ export default function App() {
         setSelectedTerminal(null);
         return;
       }
+      if (interactionMode !== 'wire') return;
+      setHoveredWireId(null);
       if (!selectedTerminal) {
         setSelectedTerminal(terminalFullId);
         return;
@@ -228,7 +235,7 @@ export default function App() {
       setSelectedTerminal(null);
       setHoveredStep(null);
     },
-    [selectedTerminal, activeWireColor, setActiveWires]
+    [interactionMode, selectedTerminal, activeWireColor, setActiveWires]
   );
 
   const handleUnplugWire = useCallback(
@@ -276,6 +283,7 @@ export default function App() {
       setSandboxPositions(positions);
       setSandboxWires([]);
       setSelectedTerminal(null);
+      setHoveredWireId(null);
     }
   }, [activeTab, montage, variant]);
 
@@ -300,6 +308,7 @@ export default function App() {
       )
     );
     setSelectedTerminal((prev) => (prev && prev.startsWith(`${instanceId}:`) ? null : prev));
+    setHoveredWireId(null);
   }, []);
 
   const handleLoadAllShowcase = useCallback(() => {
@@ -308,6 +317,7 @@ export default function App() {
     setSandboxPositions(positions);
     setSandboxWires([]);
     setSelectedTerminal(null);
+    setHoveredWireId(null);
     if (!isDesktop) setSidebarOpen(false);
   }, [isDesktop]);
 
@@ -315,6 +325,7 @@ export default function App() {
     setSandboxIds([]);
     setSandboxWires([]);
     setSelectedTerminal(null);
+    setHoveredWireId(null);
   }, []);
 
   const validation = useMemo(
@@ -465,8 +476,8 @@ export default function App() {
 
   const activeCulpritWireIds =
     activeTab === 'trainer' &&
-    (verificationResult?.status === 'danger' ||
-      (!practiceMode && validation.status === 'danger'))
+    !practiceMode &&
+    (verificationResult?.status === 'danger' || validation.status === 'danger')
       ? verificationResult?.culpritWireIds || validation.culpritWireIds || []
       : [];
 
@@ -477,6 +488,8 @@ export default function App() {
         onChangeTab={(t) => {
           setActiveTab(t);
           setSelectedTerminal(null);
+          setHoveredWireId(null);
+          setPanTargetPoint(null);
           setFocusedMeterId(null);
         }}
         montage={montage}
@@ -629,6 +642,7 @@ export default function App() {
               wires={trainerWires}
               powerOn={powerOn}
               practiceMode={practiceMode}
+              hasSelectedTerminal={Boolean(selectedTerminal)}
               onUnplugWire={handleUnplugWire}
               onLocateWire={handleLocateWire}
               onShowStep={handleFocusStep}
@@ -661,7 +675,8 @@ export default function App() {
               manualCalibre={manualCalibre}
               onSelectCalibre={handleSelectCalibre}
               onEnableManualCalibre={enableManualCalibreWithMaxDefaults}
-              onExitZoom={() => setFocusedMeterId(null)}
+              hasSelectedTerminal={Boolean(selectedTerminal)}
+              onExitZoom={() => { setFocusedMeterId(null); setPanTargetPoint(null); }}
             />
           )}
 

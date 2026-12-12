@@ -797,7 +797,11 @@ export function solveMontageCircuit({
       continue;
     }
 
-    const ratio = maxScale > 0 ? r.value / maxScale : 0;
+    const signedVal =
+      isDC && (base === 'voltmeter' || base === 'ammeter') && r.phasor
+        ? r.phasor.re
+        : r.value;
+    const ratio = maxScale > 0 ? signedVal / maxScale : 0;
     needles[id] = clampNeedle(ratio);
     const absVal = Math.abs(r.value);
     const isPowerOrScaleOver = absVal > maxScale * 1.001;

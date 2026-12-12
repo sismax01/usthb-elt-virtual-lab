@@ -417,7 +417,7 @@ export default function BananaCable({
         <Html
           position={[midPoint.x, midPoint.y + 0.04, midPoint.z]}
           center
-          zIndexRange={[15, 0]}
+          zIndexRange={[9, 0]}
         >
           <div
             className={`pointer-events-none whitespace-nowrap rounded px-2 py-0.5 text-[10px] font-semibold bg-slate-950 text-slate-100 border shadow-lg ${

@@ -48,7 +48,7 @@ export default function BottomToolDock({
   onToggleNavPad,
 }) {
   return (
-    <div className="pointer-events-none absolute bottom-3 left-0 right-0 flex flex-col items-center gap-1.5 px-2 z-10">
+    <div className="pointer-events-none absolute bottom-3 left-0 right-0 flex flex-col items-center gap-1.5 px-2 z-20">
       {/* Contextual wiring status pill */}
       {selectedTerminal && (
         <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 rounded-full bg-amber-500 text-slate-950 text-[11px] sm:text-xs font-semibold shadow-lg max-w-[94vw]">

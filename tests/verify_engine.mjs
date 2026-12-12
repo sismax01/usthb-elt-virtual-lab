@@ -122,7 +122,7 @@ for (const v of ['RL', 'RC', 'LC', 'RLC']) {
 for (const v of ['R1', 'R2']) {
   const m = MONTAGES_BY_ID.elt_transfo_dc;
   const wires = m.getAutoWires(v);
-  const uSafe = v === 'R2' ? 0.2 : 1.5;
+  const uSafe = v === 'R2' ? 0.05 : 1.5;
   const val = validateMontage({ montage: m, variant: v, wires, sourceVoltage: uSafe, powerOn: true });
   assert.equal(val.status, 'valid', `ELT Transfo DC (${v}) must be valid at safe voltage ${uSafe}V`);
   const sim = solveMontageCircuit({ montage: m, variant: v, wires, sourceVoltage: uSafe, powerOn: true, validation: val });
@@ -776,5 +776,95 @@ console.log('\n=== 6. Master v3 Adversarial Edge-Case & Order-Independence Suite
   console.log('  [PASS] 4.10 All safety traps (V-series, PE fault, load short, A across R+L, star N->L3, single-W rev, open V-coil, A-10A MNA) verified');
 }
 
-console.log('\nALL STEP 8 + MASTER v3 CHECKS PASSED!');
+console.log('\n=== 7. ELT v4 Regression Suite (5 False Negatives, PDF Fidelity & Title) ===');
+{
+  // 7.1 Parallel 0-Ohm current sensors (A // W_I) -> danger PARALLEL_CURRENT_SENSORS + culpritWireIds
+  const mSimple = MONTAGES_BY_ID.tp1_mono_simple;
+  const parSensors = [
+    { id: 'ps1', from: 'variac:Ph', to: 'ammeter:A', color: '#dc2626' },
+    { id: 'ps2', from: 'variac:Ph', to: 'wattmeter:I_star', color: '#dc2626' },
+    { id: 'ps3', from: 'ammeter:COM', to: 'rheostat:E', color: '#dc2626' },
+    { id: 'ps4', from: 'wattmeter:I', to: 'rheostat:E', color: '#dc2626' },
+    { id: 'ps5', from: 'rheostat:S', to: 'variac:N', color: '#2563eb' },
+    { id: 'ps6', from: 'voltmeter:V', to: 'variac:Ph', color: '#ea580c' },
+    { id: 'ps7', from: 'voltmeter:COM', to: 'variac:N', color: '#2563eb' },
+    { id: 'ps8', from: 'wattmeter:V_star', to: 'wattmeter:I_star', color: '#9333ea' },
+    { id: 'ps9', from: 'wattmeter:V', to: 'variac:N', color: '#2563eb' },
+  ];
+  const valPs = validateMontage({ montage: mSimple, variant: 'R', wires: parSensors, sourceVoltage: 50, powerOn: true });
+  assert.equal(valPs.status, 'danger', 'Parallel A // W_I must be flagged as danger');
+  assert.ok(valPs.errors.some((e) => e.code === 'PARALLEL_CURRENT_SENSORS'));
+  assert.ok(valPs.culpritWireIds.length > 0, 'Parallel current sensors must flag culprit wire IDs');
+
+  // 7.2 elt_transfo_dc (R2) at 0.20 V (5.56 A) on 3 A jack -> AMMETER_USE_10A_JACK warning
+  const mDc = MONTAGES_BY_ID.elt_transfo_dc;
+  const dcWires = mDc.getAutoWires('R2');
+  const valDcHigh = validateMontage({ montage: mDc, variant: 'R2', wires: dcWires, sourceVoltage: 0.2, powerOn: true });
+  assert.equal(valDcHigh.status, 'warning', 'R2 at 0.20 V on A jack (>3 A) must emit warning');
+  assert.ok(valDcHigh.warnings.some((w) => w.code === 'AMMETER_USE_10A_JACK'));
+
+  // 7.3 elt_boucherot voltmeter in series -> VOLTMETER_IN_SERIES warning
+  const mBch = MONTAGES_BY_ID.elt_boucherot;
+  const bchVSeries = [
+    ...mBch.getAutoWires().filter((w) => w.id !== 'bch-l2-r2' && w.id !== 'bch-vm1' && w.id !== 'bch-vm2'),
+    { id: 'bvs1', from: 'source_ac_triphase:L2', to: 'voltmeter:V', color: '#eab308' },
+    { id: 'bvs2', from: 'voltmeter:COM', to: 'rheostat#2:E', color: '#eab308' },
+  ];
+  const valBchVs = validateMontage({ montage: mBch, wires: bchVSeries, sourceVoltage: 20, powerOn: true, rheostatOhms: 33 });
+  assert.ok(valBchVs.warnings.some((w) => w.code === 'VOLTMETER_IN_SERIES'), 'Boucherot V in series must warn');
+
+  // 7.4 elt_boucherot reversed wattmeter V-coil (V* on L3, V on L2) -> BOUCHEROT_POLARITY_REVERSED warning
+  const bchRevV = mBch.getAutoWires().map((w) => {
+    if (w.id === 'bch-wv1') return { ...w, to: 'source_ac_triphase:L3' };
+    if (w.id === 'bch-wv2') return { ...w, to: 'source_ac_triphase:L2' };
+    return w;
+  });
+  const valBchRev = validateMontage({ montage: mBch, wires: bchRevV, sourceVoltage: 20, powerOn: true, rheostatOhms: 33 });
+  assert.equal(valBchRev.status, 'warning', 'Reversed Boucherot V-coil phase order must warn');
+  assert.ok(valBchRev.warnings.some((w) => w.code === 'BOUCHEROT_POLARITY_REVERSED'));
+
+  // 7.5 rheostat:PE tied to variac:N -> PE_ON_NEUTRAL warning
+  const peOnN = [...mSimple.getAutoWires('R'), { id: 'pen', from: 'rheostat:PE', to: 'variac:N', color: '#10b981' }];
+  const valPeN = validateMontage({ montage: mSimple, variant: 'R', wires: peOnN, sourceVoltage: 50, powerOn: true });
+  assert.equal(valPeN.status, 'warning', 'rheostat:PE tied to variac:N must warn');
+  assert.ok(valPeN.warnings.some((w) => w.code === 'PE_ON_NEUTRAL'));
+
+  // 7.5b PE->N on source + PE->L1 on rheostat must STILL catch critical EARTH_FAULT_PE
+  const mTriY = MONTAGES_BY_ID.tp1_tri_etoile;
+  const peCombo = [
+    ...mTriY.getAutoWires(),
+    { id: 'pe-n', from: 'source_ac_triphase:PE', to: 'source_ac_triphase:N', color: '#10b981' },
+    { id: 'pe-l1', from: 'rheostat#1:PE', to: 'source_ac_triphase:L1', color: '#ef4444' },
+  ];
+  const valPeCombo = validateMontage({ montage: mTriY, wires: peCombo, sourceVoltage: 20, powerOn: true, rheostatOhms: 33 });
+  assert.equal(valPeCombo.status, 'danger', 'PE->N must not mask a critical PE->L1 earth fault');
+  assert.ok(valPeCombo.errors.some((e) => e.code === 'EARTH_FAULT_PE'));
+
+  // 7.6 tp1_tri_triangle uses wattmeter_ganz (2.5A/150V) with zero coil overload at nominal 20 V / 33 Ohm
+  const mTriD = MONTAGES_BY_ID.tp1_tri_triangle;
+  const valTriD = validateMontage({ montage: mTriD, wires: mTriD.getAutoWires(), sourceVoltage: 20, powerOn: true, rheostatOhms: 33 });
+  assert.equal(valTriD.status, 'valid', 'tp1_tri_triangle with wattmeter_ganz must be valid');
+  const simTriD = solveMontageCircuit({ montage: mTriD, wires: mTriD.getAutoWires(), sourceVoltage: 20, powerOn: true, rheostatOhms: 33, validation: valTriD });
+  assert.ok(!simTriD.overloads['wattmeter_ganz#1'] && !simTriD.overloads['wattmeter_ganz#2'], 'GANZ wattmeters must not overload at 1.05A');
+
+  // 7.7 DC reversed polarity deflects needle negatively
+  const dcRevWires = mDc.getAutoWires('R1').map((w) => {
+    if (w.id === 'dc-4') return { ...w, to: 'transformateur_mono:P2' };
+    if (w.id === 'dc-5') return { ...w, to: 'transformateur_mono:P1' };
+    return w;
+  });
+  const valDcRev = validateMontage({ montage: mDc, variant: 'R1', wires: dcRevWires, sourceVoltage: 0.25, powerOn: true });
+  assert.ok(valDcRev.warnings.some((w) => w.code === 'DC_POLARITY_REVERSED'));
+  const simDcRev = solveMontageCircuit({ montage: mDc, variant: 'R1', wires: dcRevWires, sourceVoltage: 0.25, powerOn: true, validation: valDcRev });
+  assert.ok(simDcRev.needles.voltmeter < 0, 'Reversed DC voltmeter must deflect negatively');
+
+  // 7.8 index.html short title & GTM preserved
+  const html = fs.readFileSync(path.join(projectRoot, 'index.html'), 'utf8');
+  assert.ok(html.includes('<title>USTHB • TP ELT Lab</title>'), 'Short ELT title must be set');
+  assert.ok(html.includes('GTM-5FX8Q2SZ'), 'GTM container ID must be preserved');
+
+  console.log('  [PASS] 7.1-7.8 All ELT v4 regression checks (5 FNs, GANZ Delta, DC negative needle, title/GTM) verified!');
+}
+
+console.log('\nALL STEP 8 + MASTER v3 + ELT v4 CHECKS PASSED!');
 
