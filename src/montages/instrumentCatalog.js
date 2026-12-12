@@ -30,7 +30,7 @@ export const INSTRUMENT_CATALOG = {
     name: 'Source AC Monophasée MCP M10-530-10',
     shortName: 'Source 1~ MCP',
     category: 'source',
-    specs: 'Monophasé variable 0–250 V~ • 10 A',
+    specs: 'Monophasé variable 0–250 V~ • 4.5 A • Pôles AC (~1 / ~2) interchangeables',
     footprint: { width: 0.24, depth: 0.21 },
     defaultPosition: [-0.52, 0, -0.14],
     terminals: [

@@ -154,9 +154,10 @@ export const MONTAGES_BY_ID = {
         `Variac (~1) → Ampèremètre (A) [Série]`,
         `Ampèremètre (COM) → Wattmètre COM(I*)`,
         `Wattmètre A(I) → ${m.label.split(' ')[0]} (${m.inTerm})`,
-        `${m.label.split(' ')[0]} (${m.outTerm}) → Variac (~2) [Retour Neutre]`,
+        `${m.label.split(' ')[0]} (${m.outTerm}) → Variac (~2) [Retour source]`,
         `Voltmètre (V) → Variac (~1) et Voltmètre (COM) → Variac (~2) [Parallèle]`,
         `Pont tension W : Wattmètre COM(V*) → COM(I*) et Wattmètre (V) → Variac (~2)`,
+        'Note AC : Variac (~1/~2), Ampèremètre (A/COM) et Voltmètre (V/COM) sont non polarisés (interchangeables) ; seul le sens relatif du Wattmètre COM(I*)/COM(V*) côté source et A(I) vers la charge compte',
       ];
     },
     getAutoWires(variant = 'R') {
@@ -216,7 +217,7 @@ export const MONTAGES_BY_ID = {
       const letters = parseLoadLetters(variant);
       const chain = letters.map((l) => `${l}(${LOAD_TO_MODEL[l].inTerm}–${LOAD_TO_MODEL[l].outTerm})`).join(' → ');
       return [
-        'Garder le bloc mesure identique : Variac (~1) → A → W(I*–I), V en parallèle, pont W(V*–I*) et W(V) → N',
+        'Garder le bloc mesure identique : Variac (~1) → A (A/COM interchangeables en AC) → W COM(I*)→A(I), V en parallèle, pont W COM(V*)→COM(I*) et W(V) → Variac (~2)',
         `Chaîner les charges en SÉRIE : Wattmètre A(I) → ${chain} → Variac (~2)`,
         'Vérifier que chaque dipôle est traversé par le même courant I',
       ];
@@ -286,9 +287,9 @@ export const MONTAGES_BY_ID = {
     getWiringSteps(variant = 'RL') {
       const letters = parseLoadLetters(variant);
       return [
-        'Garder le bloc mesure identique : Variac (~1) → A → W(I*–I), V en parallèle, pont W(V*–I*) et W(V) → N',
+        'Garder le bloc mesure identique : Variac (~1) → A (A/COM interchangeables en AC) → W COM(I*)→A(I), V en parallèle, pont W COM(V*)→COM(I*) et W(V) → Variac (~2)',
         `Relier TOUTES les entrées (${letters.map((l) => `${l}.${LOAD_TO_MODEL[l].inTerm}`).join(', ')}) à la sortie Wattmètre A(I)`,
-        `Relier TOUTES les sorties (${letters.map((l) => `${l}.${LOAD_TO_MODEL[l].outTerm}`).join(', ')}) au Neutre Variac (~2)`,
+        `Relier TOUTES les sorties (${letters.map((l) => `${l}.${LOAD_TO_MODEL[l].outTerm}`).join(', ')}) à l’autre borne du Variac (~2)`,
       ];
     },
     getAutoWires(variant = 'RL') {
@@ -703,7 +704,7 @@ export const MONTAGES_BY_ID = {
     number: 9,
     code: 'ELT • TP3',
     category: 'elt_transfo_dc',
-    title: 'Transformateur : Méthode Volt-Ampéremétrique (R1 / R2 en DC)',
+    title: 'Transformateur : Méthode Volt-Ampèremétrique (R1 / R2 en DC)',
     shortTitle: 'ELT : Méthode Volt-Ampèremétrique',
     subtitle: 'Montage aval en continu (DC) pour mesurer la faible résistance R1 ou R2 = V / I',
     variants: [

@@ -9,22 +9,22 @@ export const SOURCE_AC_MONOPHASE_SPEC = {
   name: 'Source AC Monophasée MCP M10-530-10',
   shortName: 'Source AC 1~ MCP',
   category: 'source',
-  specs: 'Monophasé 0–250 V~ • 4.5 A • Sortie Schuko & Bornes Ph / N',
+  specs: 'Monophasé 0–250 V~ • 4.5 A • Pôles AC (~1 / ~2) non polarisés',
   footprint: { width: 0.24, depth: 0.21, height: 0.168 },
   defaultPosition: [-0.54, 0, -0.14],
   terminals: [
     {
       id: 'Ph',
-      label: 'Phase (Ph • 0–250V~)',
-      shortLabel: 'Ph',
+      label: 'Sortie AC (~1)',
+      shortLabel: '~1',
       color: '#dc2626',
       socketColor: '#0f766e',
       localPos: [-0.076, 0.032, 0.111],
     },
     {
       id: 'N',
-      label: 'Neutre (N • 0–250V~)',
-      shortLabel: 'N',
+      label: 'Sortie AC (~2)',
+      shortLabel: '~2',
       color: '#2563eb',
       socketColor: '#0f766e',
       localPos: [-0.044, 0.032, 0.111],
@@ -303,14 +303,17 @@ export default function SourceACMonophaseMCP({
       <group
         position={[0.073, 0.032, 0.107]}
         onClick={(e) => {
+          if (!onTogglePower) return;
           e.stopPropagation();
-          if (onTogglePower) onTogglePower();
+          onTogglePower();
         }}
         onPointerOver={(e) => {
+          if (!onTogglePower) return;
           e.stopPropagation();
           document.body.style.cursor = 'pointer';
         }}
         onPointerOut={() => {
+          if (!onTogglePower) return;
           document.body.style.cursor = 'auto';
         }}
       >

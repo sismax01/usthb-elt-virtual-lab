@@ -130,7 +130,7 @@ export function validateMontage({
   for (const instId of instruments) {
     const base = instId.split('#')[0];
     if (base === 'variac' || base === 'source_ac_monophase') {
-      sourcePairs.push([`${instId}:Ph`, `${instId}:N`, 'Ph et N']);
+      sourcePairs.push([`${instId}:Ph`, `${instId}:N`, '~1 et ~2']);
     } else if (base === 'source_ac_triphase') {
       sourcePairs.push([`${instId}:L1`, `${instId}:L2`, 'L1 et L2']);
       sourcePairs.push([`${instId}:L2`, `${instId}:L3`, 'L2 et L3']);
@@ -166,8 +166,7 @@ export function validateMontage({
   for (const instId of instruments) {
     const base = instId.split('#')[0];
     if (base === 'variac' || base === 'source_ac_monophase') {
-      liveSourceTerms.push(`${instId}:Ph`);
-      neutralSourceTerms.push(`${instId}:N`);
+      liveSourceTerms.push(`${instId}:Ph`, `${instId}:N`);
       allSourceTermRootsLowZ.add(ufLowZ.find(`${instId}:Ph`));
       allSourceTermRootsLowZ.add(ufLowZ.find(`${instId}:N`));
     } else if (base === 'source_ac_triphase') {
@@ -695,7 +694,7 @@ export function validateMontage({
           code: `WATTMETER_VCOIL_OPEN_${wmId}`,
           title: `Bobine tension du Wattmètre (${wmId}) non branchée`,
           message:
-            'La bobine courant mesure un courant, mais la bobine tension (V*–V) est ouverte. Reliez V* (pont vers I* ou phase) et V (neutre ou phase de référence).',
+            'La bobine courant mesure un courant, mais la bobine tension (V*–V) est ouverte. Reliez V* (pont vers I* ou phase) et V (autre borne source ~2 ou phase de référence).',
         });
       }
     }
@@ -816,7 +815,7 @@ export function validateMontage({
         code: 'WATTMETER_POLARITY_REVERSED',
         title: 'Polarité du Wattmètre inversée (P < 0)',
         message:
-          'L’aiguille du wattmètre dévie en sens négatif : vérifiez que COM(I*) et COM(V*) sont reliés du même côté de la source.',
+          'L’aiguille du wattmètre dévie en sens négatif : reliez la sortie de l’ampèremètre vers COM(I*) (ponté avec COM(V*)) et A(I) vers la charge (ou inversez une seule bobine).',
       });
     }
 
@@ -972,7 +971,7 @@ export function validateMontage({
           const rootCounts = new Map();
           for (const id of triLoads) {
             for (const term of ['E', 'S']) {
-              const r = uf.find(`${id}:${term}`);
+              const r = ufLowZ.find(`${id}:${term}`);
               if (!rootCounts.has(r)) rootCounts.set(r, []);
               rootCounts.get(r).push(term);
             }
@@ -1168,7 +1167,7 @@ export function validateMontage({
       warnings.push({
         code: 'TX_WATT_REVERSED',
         title: 'Polarité du Wattmètre primaire inversée',
-        message: 'Vérifiez que COM(I*) et COM(V*) sont du côté source Variac.',
+        message: 'Reliez la sortie de A1 vers COM(I*) (ponté avec COM(V*)) et A(I) vers le primaire du transformateur.',
       });
     }
 
@@ -1226,7 +1225,9 @@ export function validateMontage({
     const wQuadratureOk = wmObj && Math.abs(wmObj.value) < 0.15 * probeU * expectedI;
     const boucherotOk = Boolean(loadsBalanced && wCurrentOk && wVoltageOk && wQuadratureOk);
 
-    // Check Boucherot cyclic phase sequence: if I-coil is on L_k, V* must be on L_{k+1} and V on L_{k+2}
+    // Check Boucherot net polarity (I-coil orientation XOR V-coil cyclic phase sequence):
+    // If I-coil is on L_k, normal polarity has I_star toward source (dot(Iphasor, srcP) < 0)
+    // and V* on L_{k+1}, V on L_{k+2}. Reversing ONLY I or ONLY V flips Q = √3·W; reversing BOTH cancels out.
     if (boucherotOk && wattmeters[0]) {
       const wmId = wattmeters[0];
       const vPlusTerm = wmId.split('#')[0] === 'wattmeter_ganz' ? `${wmId}:U_star` : `${wmId}:V_star`;
@@ -1241,17 +1242,34 @@ export function validateMontage({
           break;
         }
       }
+      // Fallback for neutral-side wattmeter: identify phase from current phasor
+      if (!iLine && wmObj?.Iphasor) {
+        for (const ln of ['L1', 'L2', 'L3']) {
+          const srcP = probe.sourceCurrentPhasors?.[`src:source_ac_triphase:${ln}`];
+          if (srcP && phasorMatchesUpToSign(wmObj.Iphasor, srcP, 0.04)) {
+            iLine = ln;
+            break;
+          }
+        }
+      }
       if (iLine) {
         const expectedVPlus = iLine === 'L1' ? 'L2' : iLine === 'L2' ? 'L3' : 'L1';
         const expectedVMinus = iLine === 'L1' ? 'L3' : iLine === 'L2' ? 'L1' : 'L2';
         const vSwapped =
           ufLowZ.connected(vPlusTerm, `source_ac_triphase:${expectedVMinus}`) &&
           ufLowZ.connected(vMinusTerm, `source_ac_triphase:${expectedVPlus}`);
-        if (vSwapped) {
+        const srcP = probe.sourceCurrentPhasors?.[`src:source_ac_triphase:${iLine}`];
+        const iP = wmObj?.Iphasor;
+        const iReversed = Boolean(srcP && iP && iP.re * srcP.re + iP.im * srcP.im > 0);
+        if (iReversed !== vSwapped) {
           warnings.push({
             code: 'BOUCHEROT_POLARITY_REVERSED',
-            title: 'Polarité tension Boucherot inversée (ordre des phases)',
-            message: `Avec le courant sur ${iLine}, reliez la borne tension (*) à ${expectedVPlus} et l’autre borne tension à ${expectedVMinus} pour respecter le signe de Q = √3 · W.`,
+            title: iReversed
+              ? 'Polarité courant Boucherot inversée (bobine I*–I)'
+              : 'Polarité tension Boucherot inversée (ordre des phases)',
+            message: iReversed
+              ? `Sur la ligne ${iLine}, entrez par COM(I*) côté source et sortez par A(I) vers la charge pour respecter le signe de Q = √3 · W.`
+              : `Avec le courant sur ${iLine}, reliez la borne tension (*) à ${expectedVPlus} et l’autre borne tension à ${expectedVMinus} pour respecter le signe de Q = √3 · W.`,
           });
         }
       }
@@ -1264,7 +1282,7 @@ export function validateMontage({
         const rootCounts = new Map();
         for (const id of triLoads) {
           for (const term of ['E', 'S']) {
-            const r = uf.find(`${id}:${term}`);
+            const r = ufLowZ.find(`${id}:${term}`);
             if (!rootCounts.has(r)) rootCounts.set(r, []);
             rootCounts.get(r).push(term);
           }

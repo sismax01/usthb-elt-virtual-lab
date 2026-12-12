@@ -823,14 +823,19 @@ console.log('\n=== 7. ELT v4 Regression Suite (5 False Negatives, PDF Fidelity &
   assert.equal(valBchRev.status, 'warning', 'Reversed Boucherot V-coil phase order must warn');
   assert.ok(valBchRev.warnings.some((w) => w.code === 'BOUCHEROT_POLARITY_REVERSED'));
 
-  // 7.5 rheostat:PE tied to variac:N -> PE_ON_NEUTRAL warning
-  const peOnN = [...mSimple.getAutoWires('R'), { id: 'pen', from: 'rheostat:PE', to: 'variac:N', color: '#10b981' }];
-  const valPeN = validateMontage({ montage: mSimple, variant: 'R', wires: peOnN, sourceVoltage: 50, powerOn: true });
-  assert.equal(valPeN.status, 'warning', 'rheostat:PE tied to variac:N must warn');
-  assert.ok(valPeN.warnings.some((w) => w.code === 'PE_ON_NEUTRAL'));
+  // 7.5 Non-polarized Variac ~2 (variac:N) tied to PE is EARTH_FAULT_PE; 3-phase Neutral tied to PE is PE_ON_NEUTRAL
+  const peOnVariac2 = [...mSimple.getAutoWires('R'), { id: 'pen', from: 'rheostat:PE', to: 'variac:N', color: '#10b981' }];
+  const valPeV2 = validateMontage({ montage: mSimple, variant: 'R', wires: peOnVariac2, sourceVoltage: 50, powerOn: true });
+  assert.equal(valPeV2.status, 'danger', 'rheostat:PE tied to non-polarized variac ~2 must be EARTH_FAULT_PE');
+  assert.ok(valPeV2.errors.some((e) => e.code === 'EARTH_FAULT_PE'));
+
+  const mTriY = MONTAGES_BY_ID.tp1_tri_etoile;
+  const peOnTriN = [...mTriY.getAutoWires(), { id: 'pen3', from: 'rheostat#1:PE', to: 'source_ac_triphase:N', color: '#10b981' }];
+  const valPeN3 = validateMontage({ montage: mTriY, wires: peOnTriN, sourceVoltage: 20, powerOn: true, rheostatOhms: 33 });
+  assert.equal(valPeN3.status, 'warning', 'rheostat#1:PE tied to 3-phase Neutral must warn PE_ON_NEUTRAL');
+  assert.ok(valPeN3.warnings.some((w) => w.code === 'PE_ON_NEUTRAL'));
 
   // 7.5b PE->N on source + PE->L1 on rheostat must STILL catch critical EARTH_FAULT_PE
-  const mTriY = MONTAGES_BY_ID.tp1_tri_etoile;
   const peCombo = [
     ...mTriY.getAutoWires(),
     { id: 'pe-n', from: 'source_ac_triphase:PE', to: 'source_ac_triphase:N', color: '#10b981' },
@@ -866,11 +871,50 @@ console.log('\n=== 7. ELT v4 Regression Suite (5 False Negatives, PDF Fidelity &
   // 7.9 Ban R3F raycast={...undefined...} anti-pattern (permanently kills mesh/sprite raycast after mode toggle)
   for (const rel of ['src/models/TerminalSocket.jsx', 'src/models/spriteBadge.jsx', 'src/models/BananaCable.jsx', 'src/models/DraggableInstrument.jsx']) {
     const code = fs.readFileSync(path.join(projectRoot, rel), 'utf8');
-    assert.ok(!/raycast=\{[^}]*undefined[^}]*\}/.test(code), `Forbidden raycast={...undefined...} found in ${rel}`);
+    assert.ok(!/raycast=\{[^}]*\bundefined\b[^}]*\}/.test(code), `Forbidden raycast={...undefined...} found in ${rel}`);
   }
 
-  console.log('  [PASS] 7.1-7.9 All ELT v4/v5 regression checks (5 FNs, GANZ Delta, DC negative needle, title/GTM, raycast hygiene) verified!');
+  // 7.10 AC non-polarity & Wattmeter/Boucherot symmetry regression checks (v6)
+  {
+    const swapT = (wires, a, b) =>
+      wires.map((w) => ({
+        ...w,
+        from: w.from === a ? b : w.from === b ? a : w.from,
+        to: w.to === a ? b : w.to === b ? a : w.to,
+      }));
+    const mMono = MONTAGES_BY_ID.tp1_mono_simple;
+    const wR = mMono.getAutoWires('R');
+    for (const [label, wires] of [
+      ['AC ammeter A<->COM', swapT(wR, 'ammeter:A', 'ammeter:COM')],
+      ['AC variac ~1<->~2', swapT(wR, 'variac:Ph', 'variac:N')],
+      ['AC voltmeter V<->COM', swapT(wR, 'voltmeter:V', 'voltmeter:COM')],
+      ['AC rheostat E<->S', swapT(wR, 'rheostat:E', 'rheostat:S')],
+      ['AC wattmeter BOTH coils reversed', swapT(swapT(wR, 'wattmeter:I_star', 'wattmeter:I'), 'wattmeter:V_star', 'wattmeter:V')],
+    ]) {
+      const v = validateMontage({ montage: mMono, variant: 'R', wires, sourceVoltage: 50, powerOn: true });
+      assert.equal(v.status, 'valid', `${label} must be valid in AC`);
+    }
+    const vWmRev = validateMontage({ montage: mMono, variant: 'R', wires: swapT(wR, 'wattmeter:I_star', 'wattmeter:I'), sourceVoltage: 50, powerOn: true });
+    assert.ok(vWmRev.warnings.some((w) => w.code === 'WATTMETER_POLARITY_REVERSED'), 'Single-coil reversed wattmeter must warn');
+
+    // Boucherot: I-only reversed warns, V-only reversed warns, BOTH reversed cancels out (valid)
+    const mB = MONTAGES_BY_ID.elt_boucherot;
+    const wB = mB.getAutoWires();
+    const vBI = validateMontage({ montage: mB, wires: swapT(wB, 'wattmeter:I_star', 'wattmeter:I'), sourceVoltage: 50, powerOn: true });
+    assert.ok(vBI.warnings.some((w) => w.code === 'BOUCHEROT_POLARITY_REVERSED'), 'Boucherot I-coil only reversed must warn');
+    const vBV = validateMontage({ montage: mB, wires: swapT(wB, 'wattmeter:V_star', 'wattmeter:V'), sourceVoltage: 50, powerOn: true });
+    assert.ok(vBV.warnings.some((w) => w.code === 'BOUCHEROT_POLARITY_REVERSED'), 'Boucherot V-coil only reversed must warn');
+    const vBBoth = validateMontage({
+      montage: mB,
+      wires: swapT(swapT(wB, 'wattmeter:I_star', 'wattmeter:I'), 'wattmeter:V_star', 'wattmeter:V'),
+      sourceVoltage: 50,
+      powerOn: true,
+    });
+    assert.equal(vBBoth.status, 'valid', 'Boucherot BOTH I and V coils reversed must cancel out and be valid');
+  }
+
+  console.log('  [PASS] 7.1-7.10 All ELT v4/v5/v6 regression checks (5 FNs, GANZ Delta, DC negative needle, title/GTM, raycast hygiene, AC non-polarity & Boucherot symmetry) verified!');
 }
 
-console.log('\nALL STEP 8 + MASTER v3 + ELT v4 CHECKS PASSED!');
+console.log('\nALL STEP 8 + MASTER v3 + ELT v6 CHECKS PASSED!');
 

@@ -82,14 +82,17 @@ export default function VariacLanglois({
       <group
         position={[0, 0.084, 0.136]}
         onClick={(e) => {
+          if (!onTogglePower) return;
           e.stopPropagation();
-          if (onTogglePower) onTogglePower();
+          onTogglePower();
         }}
         onPointerOver={(e) => {
+          if (!onTogglePower) return;
           e.stopPropagation();
           document.body.style.cursor = 'pointer';
         }}
         onPointerOut={() => {
+          if (!onTogglePower) return;
           document.body.style.cursor = 'auto';
         }}
       >
