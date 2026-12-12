@@ -342,6 +342,12 @@ export default function BananaCable({
     };
   }, [geometry]);
 
+  useEffect(() => {
+    return () => {
+      document.body.style.cursor = 'auto';
+    };
+  }, []);
+
   const handleContextMenu = (e) => {
     e.stopPropagation();
     if (e.nativeEvent && typeof e.nativeEvent.preventDefault === 'function') {
@@ -385,6 +391,7 @@ export default function BananaCable({
         onClick={handleLeftClick}
         onContextMenu={handleContextMenu}
         onPointerOver={(e) => {
+          if (e?.pointerType === 'touch') return;
           e.stopPropagation();
           setHovered(true);
           if (onHoverWire) onHoverWire(id);

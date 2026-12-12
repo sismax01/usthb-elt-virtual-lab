@@ -74,7 +74,7 @@ export default function MobileNavPad({
 
   return (
     <div
-      className={`pointer-events-auto absolute ${hasSelectedTerminal ? 'bottom-[106px]' : 'bottom-[68px]'} right-2.5 z-20 flex items-end gap-1.5 select-none transition-all`}
+      className={`pointer-events-auto absolute ${hasSelectedTerminal ? 'bottom-[116px]' : 'bottom-[68px]'} right-2.5 z-20 flex items-end gap-1.5 select-none transition-all`}
       aria-label="Contrôles de déplacement de la caméra"
     >
       {/* Zoom + / - */}

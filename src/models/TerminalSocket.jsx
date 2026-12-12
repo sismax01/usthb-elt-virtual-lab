@@ -63,6 +63,7 @@ export default function TerminalSocket({
   };
 
   const handleEnter = (e) => {
+    if (e?.pointerType === 'touch') return;
     if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
     setHovered(true);
     if (onHoverTerminal) onHoverTerminal(fullId);

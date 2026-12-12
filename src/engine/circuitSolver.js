@@ -625,11 +625,12 @@ export function solveMontageCircuit({
       rawU > 0 &&
       (absVal > 1e-4 || (r.I && r.I > 1e-4) || (r.V && r.V > 1e-3));
 
+    const zeroFloor = base === 'wattmeter' || base === 'wattmeter_ganz' ? 0.02 : 1e-4;
     let calStatus = 'idle';
     if (isActiveReading) {
       if (isOver) calStatus = 'overload';
-      else if (absVal > 1e-4 && absVal < 0.2 * maxScale) calStatus = 'low';
-      else if (absVal > 1e-4) calStatus = 'optimal';
+      else if (absVal >= zeroFloor && absVal < 0.2 * maxScale) calStatus = 'low';
+      else if (absVal >= zeroFloor) calStatus = 'optimal';
       else calStatus = 'zero_active';
     }
 
@@ -693,7 +694,30 @@ export function solveMontageCircuit({
 
   const oscReading = solved.meterReadings.oscilloscope || null;
   const mc = LAB_COMPONENT_PARAMS.magneticCore;
-  const oscActive = Boolean(powerOn && rawU > 0 && oscReading && oscReading.vx > 0.05 && oscReading.vy > 0.02);
+  let oscGndConnectedToCap = true;
+  if (montage.category === 'elt_tp4_hysteresis') {
+    const gndUf = new Map();
+    const findN = (x) => {
+      if (!gndUf.has(x)) gndUf.set(x, x);
+      let r = x;
+      while (gndUf.get(r) !== r) r = gndUf.get(r);
+      return r;
+    };
+    for (const w of wires) {
+      const ra = findN(w.from);
+      const rb = findN(w.to);
+      if (ra !== rb) gndUf.set(ra, rb);
+    }
+    const gRoot = findN('oscilloscope:GND');
+    const gndOnCap =
+      gRoot === findN('condensateur_8uf:C1') || gRoot === findN('condensateur_8uf:C2');
+    const gndOnShunt =
+      gRoot === findN('circuit_magnetique:r_in') || gRoot === findN('circuit_magnetique:r_out');
+    oscGndConnectedToCap = gndOnCap && gndOnShunt;
+  }
+  const oscActive = Boolean(
+    powerOn && rawU > 0 && oscReading && oscGndConnectedToCap && oscReading.vx > 0.05 && oscReading.vy > 0.02
+  );
   const vxPeak = oscReading ? oscReading.vx * Math.SQRT2 : 0;
   const vyPeak = oscReading ? oscReading.vy * Math.SQRT2 : 0;
   const Hmax = oscReading ? (mc.n1 / (mc.r_shunt * (mc.l_cm / 100))) * vxPeak : 0;

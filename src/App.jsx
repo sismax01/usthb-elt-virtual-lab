@@ -274,22 +274,23 @@ export default function App() {
       const { ids, positions } = buildShowcaseLayout();
       setSandboxIds(ids);
       setSandboxPositions(positions);
+      setSandboxWires([]);
+      setSelectedTerminal(null);
     }
   }, [activeTab, montage, variant]);
 
   const handleSpawnInstrument = useCallback((baseType) => {
-    setSandboxIds((prev) => {
-      const instanceId = prev.includes(baseType)
-        ? `${baseType}#${spawnCounterRef.current++}`
-        : baseType;
-      const offset = (prev.length % 5) * 0.09 - 0.18;
-      setSandboxPositions((p) => ({
-        ...p,
-        [instanceId]: [offset, 0, prev.length % 2 === 0 ? 0.04 : -0.1],
-      }));
-      return [...prev, instanceId];
-    });
-  }, []);
+    const instanceId = sandboxIds.includes(baseType)
+      ? `${baseType}#${spawnCounterRef.current++}`
+      : baseType;
+    const offset = (sandboxIds.length % 5) * 0.09 - 0.18;
+    const nextPos = [offset, 0, sandboxIds.length % 2 === 0 ? 0.04 : -0.1];
+    setSandboxIds((prev) => (prev.includes(instanceId) ? prev : [...prev, instanceId]));
+    setSandboxPositions((p) => ({
+      ...p,
+      [instanceId]: nextPos,
+    }));
+  }, [sandboxIds]);
 
   const handleRemoveInstrument = useCallback((instanceId) => {
     setSandboxIds((prev) => prev.filter((id) => id !== instanceId));
@@ -307,7 +308,8 @@ export default function App() {
     setSandboxPositions(positions);
     setSandboxWires([]);
     setSelectedTerminal(null);
-  }, []);
+    if (!isDesktop) setSidebarOpen(false);
+  }, [isDesktop]);
 
   const handleClearBench = useCallback(() => {
     setSandboxIds([]);
@@ -372,8 +374,11 @@ export default function App() {
   const handleTogglePracticeMode = useCallback(() => {
     const next = !practiceMode;
     setPracticeMode(next);
-    if (next && !manualCalibre) {
-      enableManualCalibreWithMaxDefaults();
+    if (next) {
+      setHoveredStep(null);
+      if (!manualCalibre) {
+        enableManualCalibreWithMaxDefaults();
+      }
     }
   }, [practiceMode, manualCalibre, enableManualCalibreWithMaxDefaults]);
 
@@ -461,10 +466,7 @@ export default function App() {
   const activeCulpritWireIds =
     activeTab === 'trainer' &&
     (verificationResult?.status === 'danger' ||
-      (!practiceMode && validation.status === 'danger') ||
-      (validation.status === 'danger' &&
-        Boolean(hoveredWireId) &&
-        (validation.culpritWireIds || []).includes(hoveredWireId)))
+      (!practiceMode && validation.status === 'danger'))
       ? verificationResult?.culpritWireIds || validation.culpritWireIds || []
       : [];
 
@@ -497,7 +499,7 @@ export default function App() {
             panTargetPoint={panTargetPoint}
             navVelocityRef={navVelocityRef}
             wakeNavRef={wakeNavRef}
-            onZoomInstrument={(id) => { setPanTargetPoint(null); setFocusedMeterId((prev) => (prev === id ? null : id)); }}
+            onZoomInstrument={(id) => { if (activeTab !== 'trainer') return; setPanTargetPoint(null); setFocusedMeterId((prev) => (prev === id ? null : id)); }}
             interactionMode={interactionMode}
             activeWireColor={activeWireColor}
             showLabels={showLabels}
@@ -585,7 +587,7 @@ export default function App() {
                 );
               }
 
-              if (nextStep) {
+              if (!validation.isComplete && nextStep) {
                 const isShowing = hoveredStep?.id === nextStep.id;
                 return (
                   <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-md flex justify-center">
@@ -700,7 +702,7 @@ export default function App() {
           >
             {!isDesktop && (
               <div className="sticky top-0 z-10 flex items-center justify-between px-3 py-2 bg-slate-950/95 border-b border-slate-800">
-                <span className="text-xs font-bold text-sky-300">Panneau TP ELT</span>
+                <span className="text-xs font-bold text-sky-300">{activeTab === 'sandbox' ? 'Catalogue Sandbox' : 'Panneau TP ELT'}</span>
                 <button
                   type="button"
                   onClick={() => setSidebarOpen(false)}

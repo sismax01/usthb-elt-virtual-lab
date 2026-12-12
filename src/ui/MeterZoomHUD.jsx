@@ -120,8 +120,8 @@ export default function MeterZoomHUD({
   }
 
   return (
-    <div className="pointer-events-none absolute top-3 left-3 z-20 w-[290px] max-w-[calc(100%-24px)]">
-      <div className="pointer-events-auto w-full rounded-2xl bg-slate-950/95 border border-sky-500/60 shadow-2xl p-2.5 text-slate-100 space-y-2">
+    <div className="pointer-events-none absolute top-2 left-2 sm:top-3 sm:left-3 z-20 w-[264px] sm:w-[290px] max-w-[calc(100%-16px)] max-h-[calc(100%-78px)] flex flex-col">
+      <div className="pointer-events-auto w-full overflow-y-auto overscroll-contain rounded-2xl bg-slate-950/95 border border-sky-500/60 shadow-2xl p-2 sm:p-2.5 text-slate-100 space-y-2">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-1.5 min-w-0">
             <Gauge className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />

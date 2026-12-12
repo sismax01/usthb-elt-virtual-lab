@@ -92,7 +92,13 @@ export default function ControlSidebar({
           <button
             type="button"
             onClick={onAutoWire}
-            className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition"
+            disabled={practiceMode}
+            title={practiceMode ? 'Désactivez le Mode Entraînement pour afficher la solution' : 'Câbler automatiquement la solution'}
+            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
+              practiceMode
+                ? 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+            }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
             Auto-Wire (Solution)
@@ -195,14 +201,14 @@ export default function ControlSidebar({
           <input
             type="range"
             min={0}
-            max={montage.maxVoltage || 250}
-            step={montage.category === 'elt_transfo_dc' ? 0.05 : montage.maxVoltage <= 25 ? 0.2 : 1}
+            max={montage.category === 'elt_transfo_dc' && variant === 'R2' ? 0.3 : montage.maxVoltage || 250}
+            step={montage.category === 'elt_transfo_dc' ? (variant === 'R2' ? 0.01 : 0.05) : montage.maxVoltage <= 25 ? 0.2 : 1}
             value={sourceVoltage}
             onChange={(e) => onChangeSourceVoltage(Number(e.target.value))}
             className="w-full accent-amber-400 cursor-pointer"
           />
           <div className="flex items-center gap-1 mt-1">
-            {(montage.voltagePresets || [0, 25, 50, 100]).map((v) => (
+            {(montage.voltagePresetsByVariant?.[variant] || montage.voltagePresets || [0, 25, 50, 100]).map((v) => (
               <button
                 key={v}
                 type="button"

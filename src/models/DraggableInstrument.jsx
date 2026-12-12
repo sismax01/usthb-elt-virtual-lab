@@ -10,7 +10,7 @@ const INTERSECT = new THREE.Vector3();
 /**
  * Wraps any 3D lab instrument to allow smooth dragging across the white paillasse tabletop
  * when interactionMode === 'move' (or while holding Shift).
- * Binds pointermove & pointerup to `window` so fast mouse motion never slips off the instrument.
+ * Tracks activePointerIdRef and cleans up drag/cursor state on unmount so OrbitControls never locks.
  */
 export default function DraggableInstrument({
   id,
@@ -25,6 +25,8 @@ export default function DraggableInstrument({
   const [dragging, setDragging] = useState(false);
   const [hovered, setHovered] = useState(false);
   const dragOffset = useRef(new THREE.Vector3());
+  const activePointerIdRef = useRef(null);
+  const isDraggingRef = useRef(false);
 
   const canDrag = interactionMode === 'move';
 
@@ -32,6 +34,10 @@ export default function DraggableInstrument({
     if (!dragging) return undefined;
 
     const handleWindowPointerMove = (e) => {
+      if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) {
+        return;
+      }
+      if (e.cancelable) e.preventDefault();
       const rect = gl.domElement.getBoundingClientRect();
       NDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       NDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -48,13 +54,18 @@ export default function DraggableInstrument({
       }
     };
 
-    const handleWindowPointerUp = () => {
+    const handleWindowPointerUp = (e) => {
+      if (activePointerIdRef.current !== null && e && e.pointerId !== undefined && e.pointerId !== activePointerIdRef.current) {
+        return;
+      }
+      activePointerIdRef.current = null;
+      isDraggingRef.current = false;
       setDragging(false);
       if (onDragStateChange) onDragStateChange(false);
       document.body.style.cursor = canDrag ? 'grab' : 'auto';
     };
 
-    window.addEventListener('pointermove', handleWindowPointerMove);
+    window.addEventListener('pointermove', handleWindowPointerMove, { passive: false });
     window.addEventListener('pointerup', handleWindowPointerUp);
     window.addEventListener('pointercancel', handleWindowPointerUp);
 
@@ -65,13 +76,27 @@ export default function DraggableInstrument({
     };
   }, [dragging, camera, gl, footprint.width, footprint.depth, id, onMove, onDragStateChange, canDrag]);
 
+  // Safety cleanup on unmount so OrbitControls and cursor never stay stuck if instrument is removed mid-drag
+  useEffect(() => {
+    return () => {
+      if (isDraggingRef.current) {
+        isDraggingRef.current = false;
+        activePointerIdRef.current = null;
+        if (onDragStateChange) onDragStateChange(false);
+      }
+      document.body.style.cursor = 'auto';
+    };
+  }, [onDragStateChange]);
+
   const handlePointerDown = (e) => {
     if (!canDrag && !e.shiftKey) return;
     // Ignore right-clicks when starting a drag
-    if (e.button !== 0) return;
+    if (e.button !== 0 && e.pointerType !== 'touch') return;
     e.stopPropagation();
 
     if (e.ray.intersectPlane(BENCH_PLANE, INTERSECT)) {
+      activePointerIdRef.current = e.pointerId ?? null;
+      isDraggingRef.current = true;
       dragOffset.current.set(position[0] - INTERSECT.x, 0, position[2] - INTERSECT.z);
       setDragging(true);
       if (onDragStateChange) onDragStateChange(true);
@@ -84,7 +109,7 @@ export default function DraggableInstrument({
       position={position}
       onPointerDown={handlePointerDown}
       onPointerOver={(e) => {
-        if (canDrag) {
+        if (canDrag && e.pointerType !== 'touch') {
           e.stopPropagation();
           setHovered(true);
           if (!dragging) document.body.style.cursor = 'grab';

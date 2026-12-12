@@ -64,9 +64,11 @@ function CameraRig({
   useEffect(() => {
     if (focusedMeterPos) {
       const [mx, , mz] = focusedMeterPos;
-      const dx = size.width >= 640 ? -0.072 : 0;
-      desiredPos.current.set(mx + dx, 0.48, mz + 0.26);
-      desiredTarget.current.set(mx + dx, 0.04, mz + 0.01);
+      const isNarrow = size.width < 640;
+      const dx = isNarrow ? 0 : -0.072;
+      const dz = isNarrow ? -0.055 : 0.01;
+      desiredPos.current.set(mx + dx, isNarrow ? 0.56 : 0.48, mz + (isNarrow ? 0.30 : 0.26));
+      desiredTarget.current.set(mx + dx, 0.04, mz + dz);
     } else {
       const isPortrait = size.width < size.height;
       const fx = FOCUS_X[cameraFocus] ?? 0;
@@ -284,7 +286,7 @@ export default function LabScene({
       dpr={[1, 1.5]}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
       camera={{ position: [0.0, 0.92, 1.08], fov: 40, near: 0.05, far: 18 }}
-      className="w-full h-full bg-slate-900"
+      className="w-full h-full bg-slate-900 touch-none"
       onContextMenu={(e) => e.preventDefault()}
       onPointerMissed={() => {
         if (selectedTerminal && onSelectTerminal) {

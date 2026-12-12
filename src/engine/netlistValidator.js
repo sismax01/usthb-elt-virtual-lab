@@ -302,18 +302,36 @@ export function validateMontage({
   if (txId && montage.category === 'tp3_transfo') {
     const s1 = `${txId}:S1`;
     const s2 = `${txId}:S2`;
-    const secShorted =
-      montage.id === 'tp3_transfo_vide' ? ufLowZ.connected(s1, s2) : uf.connected(s1, s2);
+    let secShorted = false;
+    let secLowZBridges = [];
+    if (montage.id === 'tp3_transfo_vide') {
+      secShorted = ufLowZ.connected(s1, s2);
+      secLowZBridges = [
+        ...ammeters.flatMap((a) => [[`${a}:A`, `${a}:COM`], [`${a}:10A`, `${a}:COM`]]),
+        ...wattmeters.map((w) => [`${w}:I_star`, `${w}:I`]),
+      ];
+    } else if (montage.id === 'tp3_transfo_cc') {
+      // In TP3 CC, S1-S2 must be closed through A2 (ammeter#2), NEVER by a direct wire, A1, or wattmeter I-coil
+      const ufNonA2 = new UnionFind();
+      for (const w of wires) ufNonA2.union(w.from, w.to);
+      for (const a of ammeters) {
+        if (a !== 'ammeter#2') {
+          ufNonA2.union(`${a}:A`, `${a}:COM`);
+          ufNonA2.union(`${a}:10A`, `${a}:COM`);
+          secLowZBridges.push([`${a}:A`, `${a}:COM`], [`${a}:10A`, `${a}:COM`]);
+        }
+      }
+      for (const w of wattmeters) {
+        ufNonA2.union(`${w}:I_star`, `${w}:I`);
+        secLowZBridges.push([`${w}:I_star`, `${w}:I`]);
+      }
+      secShorted = ufNonA2.connected(s1, s2);
+    } else {
+      secShorted = uf.connected(s1, s2);
+    }
     if (secShorted) {
       isShortCircuit = true;
-      const lowZBridges =
-        montage.id === 'tp3_transfo_vide'
-          ? [
-              ...ammeters.flatMap((a) => [[`${a}:A`, `${a}:COM`], [`${a}:10A`, `${a}:COM`]]),
-              ...wattmeters.map((w) => [`${w}:I_star`, `${w}:I`]),
-            ]
-          : [];
-      for (const wid of findFaultWireIds(s1, s2, wires, lowZBridges)) culpritSet.add(wid);
+      for (const wid of findFaultWireIds(s1, s2, wires, secLowZBridges)) culpritSet.add(wid);
       errors.push({
         code: 'TRANSFO_SECONDARY_DIRECT_SHORT',
         severity: 'critical',
@@ -403,8 +421,9 @@ export function validateMontage({
         ? 0.05
         : 0.25
       : montage.targetVoltage || 50;
+  const hasWiringError = errors.some((e) => e.code !== 'TRANSFO_CC_UNSAFE_VOLTAGE');
   const probe =
-    errors.length === 0
+    !hasWiringError
       ? runComplexPhasorSolve({
           instruments,
           wires,
@@ -773,6 +792,7 @@ export function validateMontage({
       });
     }
 
+
     checklist = [
       {
         id: 'dc_loop',
@@ -860,7 +880,7 @@ export function validateMontage({
     to: w.to,
     color: w.color || '#38bdf8',
     label: `${formatTerminalName(w.from)} → ${formatTerminalName(w.to)}`,
-    done: uf.connected(w.from, w.to),
+    done: isComplete ? true : errors.length > 0 ? false : uf.connected(w.from, w.to),
   }));
 
   return {

@@ -51,16 +51,16 @@ export default function BottomToolDock({
     <div className="pointer-events-none absolute bottom-3 left-0 right-0 flex flex-col items-center gap-1.5 px-2 z-10">
       {/* Contextual wiring status pill */}
       {selectedTerminal && (
-        <div className="pointer-events-auto flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500 text-slate-950 text-xs font-semibold shadow-lg">
-          <Cable className="w-3.5 h-3.5" />
-          <span>
+        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 rounded-full bg-amber-500 text-slate-950 text-[11px] sm:text-xs font-semibold shadow-lg max-w-[94vw]">
+          <Cable className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">
             Départ : <strong className="font-mono">{formatTerminalName(selectedTerminal)}</strong> →
-            Cliquez sur la borne cible
+            Borne cible
           </span>
           <button
             type="button"
             onClick={onCancelSelection}
-            className="p-0.5 rounded-full hover:bg-amber-600/40"
+            className="p-0.5 rounded-full hover:bg-amber-600/40 shrink-0"
             title="Annuler (Échap)"
           >
             <X className="w-3.5 h-3.5" />

@@ -714,6 +714,14 @@ export const MONTAGES_BY_ID = {
     targetVoltage: 0.25,
     maxVoltage: 5,
     voltagePresets: [0, 0.05, 0.25, 0.5, 1],
+    voltagePresetsByVariant: {
+      R1: [0, 0.05, 0.25, 0.5, 1],
+      R2: [0, 0.02, 0.05, 0.1, 0.2],
+    },
+    maxSafeVoltageByVariant: {
+      R1: 2.0,
+      R2: 0.25,
+    },
     meterRanges: { voltmeter: 3, ammeter: 0.1 },
     meterRangesByVariant: {
       R1: { voltmeter: 3, ammeter: 0.1 },
